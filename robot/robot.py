@@ -88,8 +88,10 @@ async def run(robot_id: str, token: str, url: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("robot_id")
-    parser.add_argument("--url", default="http://127.0.0.1:8080")
+    parser.add_argument("--url", default="https://127.0.0.1:8080")
     args = parser.parse_args()
+    if not args.url.startswith("https://"):
+        parser.error("--url must start with https://, so the token is encrypted")
     token = os.environ.get("ROBOT_TOKEN")
     if not token:
         sys.exit("error: set ROBOT_TOKEN to this robot's token")
@@ -100,10 +102,11 @@ def main() -> None:
         sys.exit("error: stopped by the cloud; is another copy of this robot running?")
     except KeyboardInterrupt:
         pass
-    except socketio.exceptions.ConnectionError:
-        sys.exit("error: the cloud refused this robot; see the reason above")
-    except TimeoutError:
-        sys.exit(f"error: could not connect to cloud within {CONNECT_TIMEOUT:.0f}s")
+    except (TimeoutError, socketio.exceptions.ConnectionError):
+        sys.exit(
+            "error: could not connect to the cloud; see the reason above, "
+            "and check that its certificate is trusted"
+        )
 
 
 if __name__ == "__main__":

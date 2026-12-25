@@ -31,13 +31,15 @@ def list_robots(url: str, token: str, show_all: bool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="http://127.0.0.1:8080")
+    parser.add_argument("--url", default="https://127.0.0.1:8080")
     commands = parser.add_subparsers(dest="command", required=True)
     list_command = commands.add_parser("list", help="list your connected robots")
     list_command.add_argument(
         "--all", action="store_true", help="include registered robots that are offline"
     )
     args = parser.parse_args()
+    if not args.url.startswith("https://"):
+        parser.error("--url must start with https://, so the token is encrypted")
     token = os.environ.get("USER_TOKEN")
     if not token:
         sys.exit("error: set USER_TOKEN to your token")

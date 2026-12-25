@@ -2,16 +2,22 @@
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 HEARTBEAT_TIMEOUT = 6.0  # seconds without a heartbeat before a robot is offline
+
+
+class ReplacedError(Exception):
+    """This robot program was replaced by a newer one and may not return."""
 
 
 @dataclass
 class Robot:
     robot_id: str
-    connection_id: str | None
-    last_heartbeat: float | None  # None if never connected
+    connection_id: str | None = None
+    last_heartbeat: float | None = None  # None if never connected
+    instance_id: str | None = None  # changes each time the robot program starts
+    replaced_instances: set[str] = field(default_factory=set)
 
 
 class RobotRegistry:
@@ -21,13 +27,22 @@ class RobotRegistry:
 
     def add(self, robot_id: str) -> None:
         """List a robot as offline until it first connects."""
-        self._robots.setdefault(robot_id, Robot(robot_id, None, None))
+        self._robots.setdefault(robot_id, Robot(robot_id))
 
-    def connect(self, robot_id: str, connection_id: str) -> str | None:
+    def connect(
+        self, robot_id: str, connection_id: str, instance_id: str
+    ) -> str | None:
         """Record a connection and return the one it replaces, if any."""
-        old = self._robots.get(robot_id)
-        self._robots[robot_id] = Robot(robot_id, connection_id, self._clock())
-        return old.connection_id if old else None
+        robot = self._robots.setdefault(robot_id, Robot(robot_id))
+        if instance_id in robot.replaced_instances:
+            raise ReplacedError
+        if robot.instance_id is not None and robot.instance_id != instance_id:
+            robot.replaced_instances.add(robot.instance_id)
+        old_connection_id = robot.connection_id
+        robot.connection_id = connection_id
+        robot.instance_id = instance_id
+        robot.last_heartbeat = self._clock()
+        return old_connection_id
 
     def heartbeat(self, robot_id: str, connection_id: str) -> None:
         robot = self._robots.get(robot_id)

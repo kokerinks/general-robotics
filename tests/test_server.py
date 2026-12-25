@@ -37,7 +37,8 @@ def get_robots(tokens: dict, headers: dict) -> tuple[int, list | None]:
 
 
 def test_robot_with_valid_token_is_accepted(tokens):
-    asyncio.run(server.connect("sid", {}, {"robot_id": "r1", "token": tokens["r1"]}))
+    auth = {"robot_id": "r1", "token": tokens["r1"], "instance_id": "first"}
+    asyncio.run(server.connect("sid", {}, auth))
     assert server.robot_ids == {"sid": "r1"}
 
 

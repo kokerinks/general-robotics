@@ -10,7 +10,7 @@ import socketio
 from aiohttp import web
 
 from credentials import DEFAULT_PATH, Credentials
-from registry import RobotRegistry
+from registry import ReplacedError, RobotRegistry
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
 # from heartbeats instead; see registry.py.
@@ -52,7 +52,16 @@ async def connect(sid: str, environ: dict, auth: dict | None) -> None:
         case _:
             log.warning("refused a robot that sent no ID")
             raise unauthorized()
-    old_sid = registry.connect(robot_id, sid)
+    instance_id = auth.get("instance_id")
+    if not isinstance(instance_id, str) or not instance_id:
+        raise socketio.exceptions.ConnectionRefusedError("instance_id is required")
+    try:
+        old_sid = registry.connect(robot_id, sid, instance_id)
+    except ReplacedError:
+        log.warning("refused %s: replaced by a newer connection", robot_id)
+        raise socketio.exceptions.ConnectionRefusedError(
+            "replaced by a newer connection"
+        ) from None
     robot_ids[sid] = robot_id
     log.info("%s connected", robot_id)
     if old_sid is not None:

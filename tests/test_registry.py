@@ -22,13 +22,13 @@ def registry(clock: FakeClock) -> RobotRegistry:
 
 
 def status(registry: RobotRegistry) -> str:
-    [robot] = registry.list({"r1"})
+    [robot] = registry.list(["r1"])
     return robot["status"]
 
 
 def test_connected_robot_is_online(registry):
     registry.connect("r1", "a", "first")
-    assert registry.list({"r1"}) == [
+    assert registry.list(["r1"]) == [
         {"robot_id": "r1", "status": "online", "seconds_since_heartbeat": 0.0}
     ]
 
@@ -37,7 +37,7 @@ def test_disconnected_robot_stays_listed_as_offline(registry, clock):
     registry.connect("r1", "a", "first")
     registry.disconnect("r1", "a")
     clock.now += 42
-    assert registry.list({"r1"}) == [
+    assert registry.list(["r1"]) == [
         {"robot_id": "r1", "status": "offline", "seconds_since_heartbeat": 42.0}
     ]
 
@@ -83,16 +83,15 @@ def test_late_events_from_replaced_connection_are_ignored(registry, clock):
 
 
 def test_robot_that_never_connected_is_offline(registry):
-    registry.add("r1")
-    assert registry.list({"r1"}) == [
+    assert registry.list(["r1"]) == [
         {"robot_id": "r1", "status": "offline", "seconds_since_heartbeat": None}
     ]
 
 
 def test_list_only_includes_requested_robots(registry):
-    registry.add("r1")
-    registry.add("r2")
-    assert [robot["robot_id"] for robot in registry.list({"r2"})] == ["r2"]
+    registry.connect("r1", "a", "first")
+    registry.connect("r2", "b", "second")
+    assert [robot["robot_id"] for robot in registry.list(["r2"])] == ["r2"]
 
 
 def test_replaced_instance_cannot_take_over_again(registry):

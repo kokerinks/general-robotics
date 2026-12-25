@@ -13,7 +13,6 @@ class ReplacedError(Exception):
 
 @dataclass
 class Robot:
-    robot_id: str
     connection_id: str | None = None
     last_heartbeat: float | None = None  # None if never connected
     instance_id: str | None = None  # changes each time the robot program starts
@@ -25,15 +24,11 @@ class RobotRegistry:
         self._clock = clock
         self._robots: dict[str, Robot] = {}
 
-    def add(self, robot_id: str) -> None:
-        """List a robot as offline until it first connects."""
-        self._robots.setdefault(robot_id, Robot(robot_id))
-
     def connect(
         self, robot_id: str, connection_id: str, instance_id: str
     ) -> str | None:
         """Record a connection and return the one it replaces, if any."""
-        robot = self._robots.setdefault(robot_id, Robot(robot_id))
+        robot = self._robots.setdefault(robot_id, Robot())
         if instance_id in robot.replaced_instances:
             raise ReplacedError
         if robot.instance_id is not None and robot.instance_id != instance_id:
@@ -55,11 +50,16 @@ class RobotRegistry:
         if robot and robot.connection_id == connection_id:
             robot.connection_id = None
 
-    def list(self, robot_ids: set[str]) -> list[dict]:
+    def list(self, robot_ids: list[str]) -> list[dict]:
         now = self._clock()
+        never_connected = Robot()
+        robots = {
+            robot_id: self._robots.get(robot_id, never_connected)
+            for robot_id in robot_ids
+        }
         return [
             {
-                "robot_id": robot.robot_id,
+                "robot_id": robot_id,
                 "status": self._status(robot, now),
                 "seconds_since_heartbeat": (
                     None
@@ -67,8 +67,7 @@ class RobotRegistry:
                     else round(now - robot.last_heartbeat, 1)
                 ),
             }
-            for robot in self._robots.values()
-            if robot.robot_id in robot_ids
+            for robot_id, robot in robots.items()
         ]
 
     def _status(self, robot: Robot, now: float) -> str:

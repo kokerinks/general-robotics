@@ -9,7 +9,7 @@ from credentials import DEFAULT_PATH, Credentials
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--credentials", type=Path, default=DEFAULT_PATH)
+    parser.add_argument("--database", type=Path, default=DEFAULT_PATH)
     commands = parser.add_subparsers(dest="command", required=True)
     user = commands.add_parser("user", help="register a user")
     user.add_argument("user_id")
@@ -18,9 +18,7 @@ def main() -> None:
     robot.add_argument("--owner", required=True, help="user who can see this robot")
     args = parser.parse_args()
 
-    credentials = Credentials()
-    if args.credentials.exists():
-        credentials.load(args.credentials)
+    credentials = Credentials(args.database)
     try:
         if args.command == "user":
             token = credentials.add_user(args.user_id)
@@ -28,7 +26,6 @@ def main() -> None:
             token = credentials.add_robot(args.robot_id, args.owner)
     except ValueError as error:
         sys.exit(f"error: {error}")
-    credentials.save(args.credentials)
     print(token)
 
 

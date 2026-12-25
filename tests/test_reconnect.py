@@ -7,7 +7,6 @@ from aiohttp import web
 
 import robot
 import server
-from credentials import Credentials
 from registry import RobotRegistry
 
 
@@ -16,11 +15,9 @@ def test_replaced_robot_stops_and_stays_out(monkeypatch, tmp_path, old_loses_net
     importlib.reload(robot)  # a Socket.IO client cannot be reused after it stops
     monkeypatch.setattr(server, "registry", RobotRegistry())
     monkeypatch.setattr(server, "robot_ids", {})
-    credentials = Credentials()
-    credentials.add_user("alice")
-    token = credentials.add_robot("r1", owner="alice")
-    credentials.save(tmp_path / "credentials.json")
-    app = server.create_app(tmp_path / "credentials.json")
+    app = server.create_app(tmp_path / "cloud.db")
+    server.credentials.add_user("alice")
+    token = server.credentials.add_robot("r1", owner="alice")
     asyncio.run(asyncio.wait_for(check_replacement(app, token, old_loses_network), timeout=10))
 
 
@@ -47,7 +44,7 @@ async def check_replacement(
         # The replaced robot stops by itself instead of taking over again.
         await old
         assert list(server.robot_ids.values()) == ["r1"]
-        [listed] = server.registry.list({"r1"})
+        [listed] = server.registry.list(["r1"])
         assert listed["status"] == "online"
         assert new.connected
     finally:

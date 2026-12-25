@@ -13,8 +13,6 @@
 
 ## Running
 
-Requires Python 3.11 or later.
-
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
@@ -30,8 +28,3 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 ```
-
-## Known limitations
-
-- Robot status is kept in memory. After a cloud restart, offline robots are missing from the list until they reconnect.
-- A robot that freezes and then resumes can take about 10 seconds to notice its connection was dropped and reconnect.

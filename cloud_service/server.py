@@ -27,9 +27,11 @@ robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> rob
 @sio.event
 async def connect(sid: str, environ: dict, auth: dict | None) -> None:
     """Accept a robot, or refuse it by raising."""
-    robot_id = auth.get("robot_id") if isinstance(auth, dict) else None
-    if not isinstance(robot_id, str) or not robot_id:
-        raise socketio.exceptions.ConnectionRefusedError("robot_id is required")
+    match auth:
+        case {"robot_id": str(robot_id)} if robot_id:
+            pass
+        case _:
+            raise socketio.exceptions.ConnectionRefusedError("robot_id is required")
     old_sid = registry.connection_id(robot_id)
     if not registry.connect(robot_id, sid):
         raise socketio.exceptions.ConnectionRefusedError(

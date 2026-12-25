@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 
 
-def list_robots(url: str, token: str) -> None:
+def list_robots(url: str, token: str, show_all: bool) -> None:
     request = urllib.request.Request(
         f"{url}/robots", headers={"Authorization": f"Bearer {token}"}
     )
@@ -16,6 +16,11 @@ def list_robots(url: str, token: str) -> None:
         robots = json.load(response)
     if not robots:
         print("You have no registered robots.")
+        return
+    if not show_all:
+        robots = [robot for robot in robots if robot["status"] == "online"]
+    if not robots:
+        print("No robots connected. Use --all to see every registered robot.")
         return
     print(f"{'ROBOT ID':<20} {'STATUS':<8} LAST HEARTBEAT")
     for robot in robots:
@@ -28,7 +33,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8080")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list", help="list your robots and their status")
+    list_command = commands.add_parser("list", help="list your connected robots")
+    list_command.add_argument(
+        "--all", action="store_true", help="include registered robots that are offline"
+    )
     args = parser.parse_args()
     token = os.environ.get("USER_TOKEN")
     if not token:
@@ -36,7 +44,7 @@ def main() -> None:
 
     try:
         if args.command == "list":
-            list_robots(args.url, token)
+            list_robots(args.url, token, args.all)
     except urllib.error.HTTPError as error:
         if error.code == 401:
             sys.exit("error: the cloud rejected your token")

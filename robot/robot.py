@@ -10,16 +10,11 @@ import socketio
 
 CONNECT_TIMEOUT = 30.0  # total seconds to keep trying the first connection
 HANDSHAKE_TIMEOUT = 5.0  # seconds for the cloud to accept or refuse us
-REFUSED_RETRY_DELAY = 1.0  # seconds between tries when the cloud refuses us
+CONNECT_ATTEMPTS = 3  # tries before giving up when the cloud refuses us
+REFUSED_RETRY_DELAY = 4.0  # seconds between those tries
 HEARTBEAT_INTERVAL = 2.0  # seconds between heartbeats
 
 log = logging.getLogger("robot")
-unauthorized = False  # set when the cloud rejects our ID or token
-
-
-class UnauthorizedError(Exception):
-    """The cloud rejected our ID or token, so retrying cannot help."""
-
 
 # Retries use exponential backoff with jitter: about 0.5s, 1s, 2s, 4s, then 5s.
 sio = socketio.AsyncClient(
@@ -37,8 +32,6 @@ async def connect() -> None:
 
 @sio.event
 async def connect_error(reason: object) -> None:
-    global unauthorized
-    unauthorized = isinstance(reason, dict) and reason.get("data") == "unauthorized"
     log.warning("connection failed: %s", reason)
 
 
@@ -56,7 +49,7 @@ async def send_heartbeats() -> None:
 
 
 async def connect_to_cloud(robot_id: str, token: str, url: str) -> None:
-    while True:
+    for attempt in range(1, CONNECT_ATTEMPTS + 1):
         try:
             await sio.connect(
                 url,
@@ -67,10 +60,10 @@ async def connect_to_cloud(robot_id: str, token: str, url: str) -> None:
             )
             return
         except socketio.exceptions.ConnectionError:
-            if unauthorized:
-                raise UnauthorizedError
+            if attempt == CONNECT_ATTEMPTS:
+                raise
             # After a crash, the cloud may still hold our previous connection.
-            # It accepts us once that connection's heartbeats are overdue.
+            # The attempts must outlast its heartbeat timeout (6s).
             await asyncio.sleep(REFUSED_RETRY_DELAY)
 
 
@@ -103,8 +96,8 @@ def main() -> None:
         asyncio.run(run(args.robot_id, token, args.url))
     except KeyboardInterrupt:
         pass
-    except UnauthorizedError:
-        sys.exit("error: the cloud rejected this robot ID or token")
+    except socketio.exceptions.ConnectionError:
+        sys.exit("error: the cloud refused this robot; see the reason above")
     except TimeoutError:
         sys.exit(f"error: could not connect to cloud within {CONNECT_TIMEOUT:.0f}s")
 

@@ -11,7 +11,7 @@ from credentials import Credentials
 
 def test_refused_robot_gets_in_once_old_connection_is_stale(monkeypatch, tmp_path):
     monkeypatch.setattr(registry, "HEARTBEAT_TIMEOUT", 1.0)
-    monkeypatch.setattr(robot, "REFUSED_RETRY_DELAY", 0.1)
+    monkeypatch.setattr(robot, "REFUSED_RETRY_DELAY", 0.6)
     credentials = Credentials()
     credentials.add_user("alice")
     token = credentials.add_robot("r1", owner="alice")

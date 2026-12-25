@@ -11,18 +11,17 @@ from registry import RobotRegistry
 
 @pytest.fixture
 def tokens(monkeypatch, tmp_path) -> dict[str, str]:
-    credentials = Credentials()
+    credentials = Credentials(tmp_path / "cloud.db")
     tokens = {
         "alice": credentials.add_user("alice"),
         "bob": credentials.add_user("bob"),
         "r1": credentials.add_robot("r1", owner="alice"),
         "r2": credentials.add_robot("r2", owner="bob"),
     }
-    credentials.save(tmp_path / "credentials.json")
-    monkeypatch.setattr(server, "credentials", credentials)
+    monkeypatch.setattr(server, "credentials", credentials, raising=False)
     monkeypatch.setattr(server, "registry", RobotRegistry())
     monkeypatch.setattr(server, "robot_ids", {})
-    tokens["path"] = tmp_path / "credentials.json"
+    tokens["path"] = tmp_path / "cloud.db"
     return tokens
 
 
@@ -53,6 +52,8 @@ def test_robot_with_valid_token_is_accepted(tokens):
         {"robot_id": "r1", "token": "wrong"},
         {"robot_id": 1, "token": "wrong"},
         {"robot_id": "unknown", "token": "wrong"},
+        {"robot_id": "r1", "token": "\ud800"},
+        {"robot_id": "\ud800", "token": "wrong"},
     ],
 )
 def test_robot_without_valid_token_is_refused(tokens, auth):
@@ -91,7 +92,7 @@ def test_users_only_see_their_own_robots(tokens):
         assert [robot["robot_id"] for robot in robots] == [robot_id]
 
 
-@pytest.mark.parametrize("header", [None, "Bearer wrong", "Bearer ", "Basic abc"])
+@pytest.mark.parametrize("header", [None, "Bearer wrong", "Bearer ", "Basic abc", "Bearer \udcff"])
 def test_list_without_valid_token_is_unauthorized(tokens, header):
     headers = {"Authorization": header} if header else {}
     assert get_robots(tokens, headers)[0] == 401

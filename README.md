@@ -17,7 +17,7 @@
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# Each command prints a token once. Restart the cloud after registering.
+# Each command prints a token once.
 .venv/bin/python cloud_service/register.py user alice
 .venv/bin/python cloud_service/register.py robot robot-1 --owner alice
 

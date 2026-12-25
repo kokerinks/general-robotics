@@ -2,7 +2,6 @@
 
 import argparse
 import logging
-import sys
 from pathlib import Path
 
 import socketio
@@ -23,7 +22,7 @@ log = logging.getLogger("cloud")
 sio = socketio.AsyncServer(
     async_mode="aiohttp", ping_interval=PING_INTERVAL, ping_timeout=PING_TIMEOUT
 )
-credentials = Credentials()
+credentials: Credentials  # opened by create_app()
 registry = RobotRegistry()
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
 
@@ -44,7 +43,7 @@ async def connect(sid: str, environ: dict, auth: dict | None) -> None:
         ):
             pass
         case {"robot_id": str(robot_id)}:
-            reason = "wrong token" if robot_id in credentials.robots else "unknown ID"
+            reason = "wrong token" if credentials.has_robot(robot_id) else "unknown ID"
             log.warning("refused robot %.100r: %s", robot_id, reason)
             raise unauthorized()
         case _:
@@ -80,11 +79,9 @@ async def list_robots(request: web.Request) -> web.Response:
     return web.json_response(registry.list(credentials.robots_owned_by(user_id)))
 
 
-def create_app(credentials_path: Path) -> web.Application:
-    credentials.load(credentials_path)
-    for robot_id in credentials.robots:
-        registry.add(robot_id)
-
+def create_app(database_path: Path) -> web.Application:
+    global credentials
+    credentials = Credentials(database_path)
     app = web.Application()
     app.add_routes([web.get("/robots", list_robots)])
     sio.attach(app)
@@ -95,14 +92,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--credentials", type=Path, default=DEFAULT_PATH)
+    parser.add_argument("--database", type=Path, default=DEFAULT_PATH)
     args = parser.parse_args()
-    if not args.credentials.exists():
-        sys.exit(f"error: {args.credentials} not found; run register.py first")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 
     web.run_app(
-        create_app(args.credentials),
+        create_app(args.database),
         host=args.host,
         port=args.port,
         access_log=None,

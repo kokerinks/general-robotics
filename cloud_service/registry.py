@@ -9,7 +9,6 @@ HEARTBEAT_TIMEOUT = 6.0  # seconds without a heartbeat before a robot is offline
 
 @dataclass
 class Robot:
-    robot_id: str
     connection_id: str | None
     last_heartbeat: float | None  # None if never connected
 
@@ -19,14 +18,10 @@ class RobotRegistry:
         self._clock = clock
         self._robots: dict[str, Robot] = {}
 
-    def add(self, robot_id: str) -> None:
-        """List a robot as offline until it first connects."""
-        self._robots.setdefault(robot_id, Robot(robot_id, None, None))
-
     def connect(self, robot_id: str, connection_id: str) -> str | None:
         """Record a connection and return the one it replaces, if any."""
         old = self._robots.get(robot_id)
-        self._robots[robot_id] = Robot(robot_id, connection_id, self._clock())
+        self._robots[robot_id] = Robot(connection_id, self._clock())
         return old.connection_id if old else None
 
     def heartbeat(self, robot_id: str, connection_id: str) -> None:
@@ -40,11 +35,16 @@ class RobotRegistry:
         if robot and robot.connection_id == connection_id:
             robot.connection_id = None
 
-    def list(self, robot_ids: set[str]) -> list[dict]:
+    def list(self, robot_ids: list[str]) -> list[dict]:
         now = self._clock()
+        never_connected = Robot(None, None)
+        robots = {
+            robot_id: self._robots.get(robot_id, never_connected)
+            for robot_id in robot_ids
+        }
         return [
             {
-                "robot_id": robot.robot_id,
+                "robot_id": robot_id,
                 "status": self._status(robot, now),
                 "seconds_since_heartbeat": (
                     None
@@ -52,8 +52,7 @@ class RobotRegistry:
                     else round(now - robot.last_heartbeat, 1)
                 ),
             }
-            for robot in self._robots.values()
-            if robot.robot_id in robot_ids
+            for robot_id, robot in robots.items()
         ]
 
     def _status(self, robot: Robot, now: float) -> str:

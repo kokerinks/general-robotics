@@ -5,15 +5,12 @@ from aiohttp import web
 
 import robot
 import server
-from credentials import Credentials
 
 
 def test_restarted_robot_replaces_its_old_connection(tmp_path):
-    credentials = Credentials()
-    credentials.add_user("alice")
-    token = credentials.add_robot("r1", owner="alice")
-    credentials.save(tmp_path / "credentials.json")
-    app = server.create_app(tmp_path / "credentials.json")
+    app = server.create_app(tmp_path / "cloud.db")
+    server.credentials.add_user("alice")
+    token = server.credentials.add_robot("r1", owner="alice")
     asyncio.run(asyncio.wait_for(check_replacement(app, token), timeout=10))
 
 
@@ -34,7 +31,7 @@ async def check_replacement(app: web.Application, token: str) -> None:
         # The replaced robot stops by itself instead of fighting to reconnect.
         await old
         assert list(server.robot_ids.values()) == ["r1"]
-        [listed] = server.registry.list({"r1"})
+        [listed] = server.registry.list(["r1"])
         assert listed["status"] == "online"
         assert new.connected
     finally:

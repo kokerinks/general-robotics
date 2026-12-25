@@ -28,6 +28,13 @@ registry = RobotRegistry()
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
 
 
+def unauthorized() -> socketio.exceptions.ConnectionRefusedError:
+    # Deliberately vague, so outsiders cannot find out which robot IDs exist.
+    return socketio.exceptions.ConnectionRefusedError(
+        "invalid robot ID or token", "unauthorized"
+    )
+
+
 @sio.event
 async def connect(sid: str, environ: dict, auth: dict | None) -> None:
     """Accept a robot, or refuse it by raising."""
@@ -36,11 +43,13 @@ async def connect(sid: str, environ: dict, auth: dict | None) -> None:
             credentials.verify_robot(robot_id, token)
         ):
             pass
+        case {"robot_id": str(robot_id)}:
+            reason = "wrong token" if robot_id in credentials.robots else "unknown ID"
+            log.warning("refused robot %.100r: %s", robot_id, reason)
+            raise unauthorized()
         case _:
-            log.warning("refused a robot with an invalid ID or token")
-            raise socketio.exceptions.ConnectionRefusedError(
-                "invalid robot ID or token", "unauthorized"
-            )
+            log.warning("refused a robot that sent no ID")
+            raise unauthorized()
     old_sid = registry.connection_id(robot_id)
     if not registry.connect(robot_id, sid):
         raise socketio.exceptions.ConnectionRefusedError(

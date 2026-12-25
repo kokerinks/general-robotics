@@ -68,6 +68,20 @@ def test_robot_cannot_use_another_robots_token(tokens):
         )
 
 
+@pytest.mark.parametrize(
+    "robot_id, reason", [("r1", "wrong token"), ("unknown", "unknown ID")]
+)
+def test_refusal_reason_is_logged_but_not_sent(tokens, caplog, robot_id, reason):
+    with pytest.raises(ConnectionRefusedError) as refusal:
+        asyncio.run(server.connect("sid", {}, {"robot_id": robot_id, "token": "bad!"}))
+    assert f"refused robot '{robot_id}': {reason}" in caplog.text
+    assert "bad!" not in caplog.text
+    assert refusal.value.error_args == {
+        "message": "invalid robot ID or token",
+        "data": "unauthorized",
+    }
+
+
 def test_users_only_see_their_own_robots(tokens):
     for user, robot_id in [("alice", "r1"), ("bob", "r2")]:
         status, robots = get_robots(

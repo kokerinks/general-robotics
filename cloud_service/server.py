@@ -2,6 +2,8 @@
 
 import argparse
 import logging
+import ssl
+import sys
 from pathlib import Path
 
 import socketio
@@ -16,6 +18,7 @@ PING_INTERVAL = 2
 PING_TIMEOUT = 4
 SHUTDOWN_TIMEOUT = 1.0  # seconds to wait for open connections when stopping
 
+HERE = Path(__file__).parent
 log = logging.getLogger("cloud")
 
 
@@ -93,13 +96,21 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--database", type=Path, default=DEFAULT_PATH)
+    parser.add_argument("--cert", type=Path, default=HERE / "cert.pem")
+    parser.add_argument("--key", type=Path, default=HERE / "key.pem")
     args = parser.parse_args()
+    ssl_context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    try:
+        ssl_context.load_cert_chain(args.cert, args.key)
+    except OSError as error:
+        sys.exit(f"error: cannot load {args.cert} and {args.key}: {error}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 
     web.run_app(
         create_app(args.database),
         host=args.host,
         port=args.port,
+        ssl_context=ssl_context,
         access_log=None,
         shutdown_timeout=SHUTDOWN_TIMEOUT,
     )

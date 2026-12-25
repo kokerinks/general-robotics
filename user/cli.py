@@ -2,34 +2,45 @@
 
 import argparse
 import json
+import os
 import sys
+import urllib.error
 import urllib.request
 
 
-def list_robots(url: str) -> None:
-    with urllib.request.urlopen(f"{url}/robots", timeout=5) as response:
+def list_robots(url: str, token: str) -> None:
+    request = urllib.request.Request(
+        f"{url}/robots", headers={"Authorization": f"Bearer {token}"}
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
         robots = json.load(response)
     if not robots:
-        print("No robots have connected.")
+        print("You have no registered robots.")
         return
     print(f"{'ROBOT ID':<20} {'STATUS':<8} LAST HEARTBEAT")
     for robot in robots:
-        print(
-            f"{robot['robot_id']:<20} {robot['status']:<8} "
-            f"{robot['seconds_since_heartbeat']}s ago"
-        )
+        seconds = robot["seconds_since_heartbeat"]
+        last_heartbeat = "never" if seconds is None else f"{seconds}s ago"
+        print(f"{robot['robot_id']:<20} {robot['status']:<8} {last_heartbeat}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8080")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list", help="list robots and their status")
+    commands.add_parser("list", help="list your robots and their status")
     args = parser.parse_args()
+    token = os.environ.get("USER_TOKEN")
+    if not token:
+        sys.exit("error: set USER_TOKEN to your token")
 
     try:
         if args.command == "list":
-            list_robots(args.url)
+            list_robots(args.url, token)
+    except urllib.error.HTTPError as error:
+        if error.code == 401:
+            sys.exit("error: the cloud rejected your token")
+        sys.exit(f"error: cloud service returned HTTP {error.code}")
     except OSError as error:
         sys.exit(f"error: cannot reach cloud service: {error}")
 

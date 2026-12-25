@@ -1,15 +1,87 @@
 import asyncio
 
 import pytest
+from aiohttp.test_utils import TestClient, TestServer
 from socketio.exceptions import ConnectionRefusedError
 
 import server
+from credentials import Credentials
+from registry import RobotRegistry
+
+
+@pytest.fixture
+def tokens(monkeypatch, tmp_path) -> dict[str, str]:
+    credentials = Credentials()
+    tokens = {
+        "alice": credentials.add_user("alice"),
+        "bob": credentials.add_user("bob"),
+        "r1": credentials.add_robot("r1", owner="alice"),
+        "r2": credentials.add_robot("r2", owner="bob"),
+    }
+    credentials.save(tmp_path / "credentials.json")
+    monkeypatch.setattr(server, "credentials", credentials)
+    monkeypatch.setattr(server, "registry", RobotRegistry())
+    monkeypatch.setattr(server, "robot_ids", {})
+    tokens["path"] = tmp_path / "credentials.json"
+    return tokens
+
+
+def get_robots(tokens: dict, headers: dict) -> tuple[int, list | None]:
+    async def request():
+        app = server.create_app(tokens["path"])
+        async with TestClient(TestServer(app)) as client:
+            response = await client.get("/robots", headers=headers)
+            body = await response.json() if response.status == 200 else None
+            return response.status, body
+
+    return asyncio.run(request())
+
+
+def test_robot_with_valid_token_is_accepted(tokens):
+    asyncio.run(server.connect("sid", {}, {"robot_id": "r1", "token": tokens["r1"]}))
+    assert server.robot_ids == {"sid": "r1"}
 
 
 @pytest.mark.parametrize(
-    "auth", [None, "r1", [], {}, {"robot_id": None}, {"robot_id": 1}, {"robot_id": ""}]
+    "auth",
+    [
+        None,
+        "r1",
+        {},
+        {"robot_id": "r1"},
+        {"robot_id": "r1", "token": None},
+        {"robot_id": "r1", "token": "wrong"},
+        {"robot_id": 1, "token": "wrong"},
+        {"robot_id": "unknown", "token": "wrong"},
+    ],
 )
-def test_connection_without_valid_robot_id_is_refused(auth):
-    with pytest.raises(ConnectionRefusedError, match="robot_id is required"):
+def test_robot_without_valid_token_is_refused(tokens, auth):
+    with pytest.raises(ConnectionRefusedError, match="invalid robot ID or token"):
         asyncio.run(server.connect("sid", {}, auth))
-    assert "sid" not in server.robot_ids
+    assert server.robot_ids == {}
+
+
+def test_robot_cannot_use_another_robots_token(tokens):
+    with pytest.raises(ConnectionRefusedError):
+        asyncio.run(
+            server.connect("sid", {}, {"robot_id": "r1", "token": tokens["r2"]})
+        )
+
+
+def test_users_only_see_their_own_robots(tokens):
+    for user, robot_id in [("alice", "r1"), ("bob", "r2")]:
+        status, robots = get_robots(
+            tokens, {"Authorization": f"Bearer {tokens[user]}"}
+        )
+        assert status == 200
+        assert [robot["robot_id"] for robot in robots] == [robot_id]
+
+
+@pytest.mark.parametrize("header", [None, "Bearer wrong", "Bearer ", "Basic abc"])
+def test_list_without_valid_token_is_unauthorized(tokens, header):
+    headers = {"Authorization": header} if header else {}
+    assert get_robots(tokens, headers)[0] == 401
+
+
+def test_robot_token_cannot_list_robots(tokens):
+    assert get_robots(tokens, {"Authorization": f"Bearer {tokens['r1']}"})[0] == 401

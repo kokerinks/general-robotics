@@ -2,10 +2,13 @@
 
 import argparse
 import logging
+import sys
+from pathlib import Path
 
 import socketio
 from aiohttp import web
 
+from credentials import DEFAULT_PATH, Credentials
 from registry import RobotRegistry
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
@@ -20,6 +23,7 @@ log = logging.getLogger("cloud")
 sio = socketio.AsyncServer(
     async_mode="aiohttp", ping_interval=PING_INTERVAL, ping_timeout=PING_TIMEOUT
 )
+credentials = Credentials()
 registry = RobotRegistry()
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
 
@@ -28,10 +32,15 @@ robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> rob
 async def connect(sid: str, environ: dict, auth: dict | None) -> None:
     """Accept a robot, or refuse it by raising."""
     match auth:
-        case {"robot_id": str(robot_id)} if robot_id:
+        case {"robot_id": str(robot_id), "token": str(token)} if (
+            credentials.verify_robot(robot_id, token)
+        ):
             pass
         case _:
-            raise socketio.exceptions.ConnectionRefusedError("robot_id is required")
+            log.warning("refused a robot with an invalid ID or token")
+            raise socketio.exceptions.ConnectionRefusedError(
+                "invalid robot ID or token", "unauthorized"
+            )
     old_sid = registry.connection_id(robot_id)
     if not registry.connect(robot_id, sid):
         raise socketio.exceptions.ConnectionRefusedError(
@@ -59,10 +68,18 @@ async def disconnect(sid: str, reason: str) -> None:
 
 
 async def list_robots(request: web.Request) -> web.Response:
-    return web.json_response(registry.list())
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    user_id = credentials.find_user(token) if scheme.lower() == "bearer" else None
+    if user_id is None:
+        raise web.HTTPUnauthorized(headers={"WWW-Authenticate": "Bearer"})
+    return web.json_response(registry.list(credentials.robots_owned_by(user_id)))
 
 
-def create_app() -> web.Application:
+def create_app(credentials_path: Path) -> web.Application:
+    credentials.load(credentials_path)
+    for robot_id in credentials.robots:
+        registry.add(robot_id)
+
     app = web.Application()
     app.add_routes([web.get("/robots", list_robots)])
     sio.attach(app)
@@ -73,11 +90,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--credentials", type=Path, default=DEFAULT_PATH)
     args = parser.parse_args()
+    if not args.credentials.exists():
+        sys.exit(f"error: {args.credentials} not found; run register.py first")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 
     web.run_app(
-        create_app(),
+        create_app(args.credentials),
         host=args.host,
         port=args.port,
         access_log=None,

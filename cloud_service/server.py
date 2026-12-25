@@ -50,15 +50,11 @@ async def connect(sid: str, environ: dict, auth: dict | None) -> None:
         case _:
             log.warning("refused a robot that sent no ID")
             raise unauthorized()
-    old_sid = registry.connection_id(robot_id)
-    if not registry.connect(robot_id, sid):
-        raise socketio.exceptions.ConnectionRefusedError(
-            f"robot_id {robot_id!r} is already in use"
-        )
+    old_sid = registry.connect(robot_id, sid)
     robot_ids[sid] = robot_id
     log.info("%s connected", robot_id)
     if old_sid is not None:
-        log.info("%s replaced its unresponsive connection", robot_id)
+        log.info("%s replaced its previous connection", robot_id)
         # In the background, so a dead connection cannot delay the new one.
         sio.start_background_task(sio.disconnect, old_sid)
 

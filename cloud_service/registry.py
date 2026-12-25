@@ -23,18 +23,11 @@ class RobotRegistry:
         """List a robot as offline until it first connects."""
         self._robots.setdefault(robot_id, Robot(robot_id, None, None))
 
-    def connection_id(self, robot_id: str) -> str | None:
-        robot = self._robots.get(robot_id)
-        return robot.connection_id if robot else None
-
-    def connect(self, robot_id: str, connection_id: str) -> bool:
-        """Record a connection, or return False if the robot is already online."""
-        now = self._clock()
-        robot = self._robots.get(robot_id)
-        if robot and self._status(robot, now) == "online":
-            return False
-        self._robots[robot_id] = Robot(robot_id, connection_id, now)
-        return True
+    def connect(self, robot_id: str, connection_id: str) -> str | None:
+        """Record a connection and return the one it replaces, if any."""
+        old = self._robots.get(robot_id)
+        self._robots[robot_id] = Robot(robot_id, connection_id, self._clock())
+        return old.connection_id if old else None
 
     def heartbeat(self, robot_id: str, connection_id: str) -> None:
         robot = self._robots.get(robot_id)

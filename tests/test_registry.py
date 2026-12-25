@@ -27,7 +27,7 @@ def status(registry: RobotRegistry) -> str:
 
 
 def test_connected_robot_is_online(registry):
-    assert registry.connect("r1", "a")
+    registry.connect("r1", "a")
     assert registry.list({"r1"}) == [
         {"robot_id": "r1", "status": "online", "seconds_since_heartbeat": 0.0}
     ]
@@ -58,23 +58,21 @@ def test_heartbeat_keeps_robot_online(registry, clock):
     assert status(registry) == "online"
 
 
-def test_online_robot_cannot_be_displaced(registry):
-    registry.connect("r1", "a")
-    assert not registry.connect("r1", "b")
-    assert registry.connection_id("r1") == "a"
+def test_new_connection_replaces_the_old_one(registry):
+    assert registry.connect("r1", "a") is None
+    assert registry.connect("r1", "b") == "a"
 
 
 def test_robot_can_reconnect_after_disconnecting(registry):
     registry.connect("r1", "a")
     registry.disconnect("r1", "a")
-    assert registry.connect("r1", "b")
+    assert registry.connect("r1", "b") is None
     assert status(registry) == "online"
 
 
 def test_late_events_from_replaced_connection_are_ignored(registry, clock):
     registry.connect("r1", "a")
-    clock.now += HEARTBEAT_TIMEOUT
-    assert registry.connect("r1", "b")
+    registry.connect("r1", "b")
 
     registry.disconnect("r1", "a")
     assert status(registry) == "online"

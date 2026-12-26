@@ -144,7 +144,7 @@ def test_failed_setup_leaves_nothing_behind(run_cloud, monkeypatch):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
-            patch.setattr(sessions.PlayerProcess, "start", fail)
+            patch.setattr(sessions.PlayerLauncher, "start", fail)
             with pytest.raises(RefusedError, match="could not be set up"):
                 await cloud.connect(cloud.alice, "r1")
         assert not server.sessions._sessions

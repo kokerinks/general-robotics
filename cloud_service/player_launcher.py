@@ -10,7 +10,7 @@ ROOT = Path(__file__).parent.parent
 STOP_TIMEOUT = 3.0  # seconds to let a player stop by itself before killing it
 
 
-class PlayerProcess:
+class PlayerLauncher:
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self._process = process
         self.address = ""

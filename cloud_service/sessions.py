@@ -7,7 +7,7 @@ from typing import Any
 
 import socketio
 
-from cloud_service.player_process import PlayerProcess
+from cloud_service.player_launcher import PlayerLauncher
 
 SETUP_TIMEOUT = 15.0  # seconds for everyone to connect to each other
 ROBOTS = "/"
@@ -26,7 +26,7 @@ class Session:
     robot_sid: str
     user_id: str
     user_sid: str
-    player: PlayerProcess | None = None
+    player: PlayerLauncher | None = None
     setup: asyncio.Task | None = None
     end_reason: str | None = None
 
@@ -65,7 +65,7 @@ class Sessions:
                 return
 
     async def _set_up(self, session: Session) -> None:
-        session.player = await PlayerProcess.start(session.robot_id)
+        session.player = await PlayerLauncher.start(session.robot_id)
         details = {"robot_id": session.robot_id, "player": session.player.address}
         robot_address, user_address = await asyncio.gather(
             self._call_robot(session, "open_pubsub", details),

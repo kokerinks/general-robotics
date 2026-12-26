@@ -1,12 +1,19 @@
-"""A pub/sub server that talks to its peers directly, without a broker."""
+"""A pub/sub server that talks to its peers directly, without a broker.
 
+Every message is encrypted with ZeroMQ's CURVE. Each server makes a new key pair,
+and only the two peers whose public keys it was given can subscribe to it.
+"""
+
+import asyncio
 import json
 import logging
 
 import zmq
 import zmq.asyncio
+from zmq.auth.asyncio import AsyncioAuthenticator
 
 HOST = "127.0.0.1"
+PEER_COUNT = 2
 SUBSCRIPTIONS = {
     "robot": ["command", "status"],
     "player": ["sensor", "status"],
@@ -28,19 +35,46 @@ class PubSub:
         self._robot_id = robot_id
         self._name = name
         self.heard: set[str] = set()  # topics received since this was last cleared
+        self._peer_keys: set[bytes] = set()
+        self._knows_peers = asyncio.Event()
         self._context = zmq.asyncio.Context()
+        self._authenticator = AsyncioAuthenticator(self._context)
+        self._authenticator.start()
+        self._authenticator.configure_curve_callback(credentials_provider=self)
+        public_key, secret_key = zmq.curve_keypair()
         # XPUB is a PUB socket that also reports each new subscriber.
         self._publisher = self._context.socket(zmq.XPUB)
         self._publisher.setsockopt(zmq.XPUB_VERBOSE, 1)
+        self._publisher.curve_server = True  # refuses anyone without encryption
+        self._publisher.curve_secretkey = secret_key
         port = self._publisher.bind_to_random_port(f"tcp://{HOST}")
         self.address = f"tcp://{HOST}:{port}"
+        # What a peer needs to connect to us.
+        self.endpoint = {"address": self.address, "public_key": public_key.decode()}
         self._subscriber = self._context.socket(zmq.SUB)
+        self._subscriber.curve_publickey = public_key
+        self._subscriber.curve_secretkey = secret_key
         for topic in SUBSCRIPTIONS[role]:
             self._subscriber.subscribe(self._full_topic(topic))
 
-    def connect(self, address: str) -> None:
-        """Subscribe to a peer."""
-        self._subscriber.connect(address)
+    def connect(self, endpoint: dict[str, str]) -> None:
+        """Subscribe to a peer, and let it subscribe to us."""
+        key = endpoint["public_key"].encode()
+        self._peer_keys.add(key)
+        if len(self._peer_keys) == PEER_COUNT:
+            self._knows_peers.set()
+        # This applies to the next connection only, so each peer has its own.
+        self._subscriber.curve_serverkey = key
+        self._subscriber.connect(endpoint["address"])
+
+    async def callback(self, domain: str, key: bytes) -> bool:
+        """Return whether a program may subscribe. ZeroMQ calls this for each one."""
+        # A peer can connect before we are told its key. ZeroMQ would not let it
+        # try again after being refused, so keep it waiting instead.
+        await self._knows_peers.wait()
+        if key not in self._peer_keys:
+            log.warning("refused a program that is not in this session")
+        return key in self._peer_keys
 
     async def wait_for_peers(self) -> None:
         """Wait until both peers have subscribed to all of their topics."""
@@ -82,7 +116,11 @@ class PubSub:
             log.info("%-9s %s", topic, json.dumps(message))
         return topic, message
 
-    def close(self) -> None:
+    async def close(self) -> None:
+        self._authenticator.stop()
+        # Let it stop watching its socket. Otherwise a server opened straight
+        # after this one can miss its own events.
+        await asyncio.sleep(0)
         self._context.destroy(linger=0)
 
     def _full_topic(self, topic: str) -> bytes:

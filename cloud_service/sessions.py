@@ -150,16 +150,16 @@ class Sessions:
             "session_id": session.id,
             "robot_id": session.robot.name,
             "user_id": session.user.name,
-            "player": session.player.address,
+            "player": session.player.endpoint,
         }
-        robot_address, user_address = await asyncio.gather(
+        robot_endpoint, user_endpoint = await asyncio.gather(
             self._call(session.robot, "open_pubsub", details),
             self._call(session.user, "open_pubsub", details),
         )
         await asyncio.gather(
-            session.player.connect([robot_address, user_address]),
-            self._call(session.robot, "connect_peer", user_address),
-            self._call(session.user, "connect_peer", robot_address),
+            session.player.connect([robot_endpoint, user_endpoint]),
+            self._call(session.robot, "connect_peer", user_endpoint),
+            self._call(session.user, "connect_peer", robot_endpoint),
         )
         await self._tell_both(session, "session_ready", session.robot.name)
 

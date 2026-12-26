@@ -200,19 +200,19 @@ def links(monkeypatch):
     relays: dict[tuple[str, str], Relay] = {}
     connect, connect_player = PubSub.connect, sessions.PlayerLauncher.connect
 
-    def relay(sender: str, receiver: str, address: str) -> str:
-        relays[sender, receiver] = Relay(address)
-        return relays[sender, receiver].address
+    def relay(sender: str, receiver: str, endpoint: dict) -> dict:
+        relays[sender, receiver] = Relay(endpoint["address"])
+        return {**endpoint, "address": relays[sender, receiver].address}
 
-    def connect_through_relay(self: PubSub, address: str) -> None:
+    def connect_through_relay(self: PubSub, endpoint: dict) -> None:
         # The robot and user connect to the player first, then to each other.
         other = {"robot": "user", "user": "robot"}[self._role]
         sender = other if ("player", self._role) in relays else "player"
-        connect(self, relay(sender, self._role, address))
+        connect(self, relay(sender, self._role, endpoint))
 
-    async def connect_player_through_relays(self, addresses: list[str]) -> None:
-        senders = zip(("robot", "user"), addresses, strict=True)
-        relayed = [relay(sender, "player", address) for sender, address in senders]
+    async def connect_player_through_relays(self, endpoints: list[dict]) -> None:
+        senders = zip(("robot", "user"), endpoints, strict=True)
+        relayed = [relay(sender, "player", endpoint) for sender, endpoint in senders]
         await connect_player(self, relayed)
 
     monkeypatch.setattr(PubSub, "connect", connect_through_relay)

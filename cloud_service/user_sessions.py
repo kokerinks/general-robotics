@@ -109,30 +109,23 @@ class UserSessions:
                 "hears": list(hears),
                 "started": bool(started),
             }:
-                pass
+                session = self._find_joined(role, name, session_id)
             case _:
-                session_id, hears, started = None, [], False
-        for session in self._sessions:
-            member = session.member(role)
-            if member.name != name:
-                continue
-            if session.id == session_id:
-                if member.sid != sid:
-                    member.sid = sid
-                    log.info("%s is back in its session", name)
-                if session.checks:
-                    session.checks.record(role, hears)
-                    if not started:  # it missed the message, so send it again
-                        self._sio.start_background_task(
-                            self._tell_ready, session, member
-                        )
-                return True
-            if role == "robot" and member.sid != sid:
-                # In the background, so that the robot gets its reply in time.
-                self._sio.start_background_task(
-                    self._end_session, session, f"{name} restarted"
-                )
-        return False
+                session = None
+        if not session:
+            if role == "robot":
+                self._end_if_restarted(name, sid)
+            return False
+
+        member = session.member(role)
+        if member.sid != sid:
+            member.sid = sid
+            log.info("%s is back in its session", name)
+        if session.checks:
+            session.checks.record(role, hears)
+            if not started:
+                self._repeat_ready(session, member)
+        return True
 
     async def _keep_checking(self, session: UserSession) -> None:
         while not session.end_reason:
@@ -146,6 +139,26 @@ class UserSessions:
                 if member.sid == sid:
                     return session, member
         return None, None
+
+    def _find_joined(self, role: str, name: str, session_id: str) -> UserSession | None:
+        """Find a session by its ID, but only if this robot or user is part of it."""
+        for session in self._sessions:
+            if session.id == session_id and session.member(role).name == name:
+                return session
+        return None
+
+    def _end_if_restarted(self, robot_id: str, sid: str) -> None:
+        """End the session that a robot was in before its program restarted."""
+        for session in self._sessions:
+            if session.robot.name == robot_id and session.robot.sid != sid:
+                # In the background, so that the robot gets its reply in time.
+                self._sio.start_background_task(
+                    self._end_session, session, f"{robot_id} restarted"
+                )
+
+    def _repeat_ready(self, session: UserSession, member: Member) -> None:
+        """Tell a robot or user again that the session is ready, as it missed that."""
+        self._sio.start_background_task(self._tell_ready, session, member)
 
     async def _end_abandoned(self, robot_id: str, user_id: str) -> None:
         """Let a user whose program crashed straight back in."""

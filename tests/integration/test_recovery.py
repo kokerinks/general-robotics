@@ -2,14 +2,13 @@ import asyncio
 import logging
 import shutil
 import signal
+from dataclasses import replace
 
 import pytest
 from helpers import Cloud, stop, until
 
 from cloud_service import server, user_sessions
-from common import cloud_connection, session_checks, session_member
 from robot import client as robot_client
-from user import client as user_client
 from user.client import RefusedError
 
 ROBOTS = user_sessions.ROBOTS
@@ -18,12 +17,10 @@ TRUE = shutil.which("true")
 
 
 @pytest.fixture(autouse=True)
-def short_timeouts(monkeypatch, caplog):
+def short_timeouts(monkeypatch, caplog, timings):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 3)
-    monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 3)
     monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
-    monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.1)
+    timings.update(session_timeout=3, heartbeat_interval=0.1)
 
 
 async def drop(cloud: Cloud, namespace: str, reconnect: bool = True) -> None:
@@ -59,11 +56,8 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
         (USERS, "lost the cloud and could not reconnect within 0.3 seconds"),
     ],
 )
-def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reason):
-    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0.3)
-    monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 0.3)
-    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
-    monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)
+def test_session_ends_after_a_long_drop(run_cloud, timings, namespace, reason):
+    timings.update(session_timeout=0.3, status_interval=0.05, sensor_interval=0.05)
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
@@ -75,14 +69,14 @@ def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reaso
     run_cloud(check)
 
 
-def test_returning_after_the_session_ended_closes_it(run_cloud, monkeypatch):
+def test_returning_after_the_session_ended_closes_it(run_cloud):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
         session = server.sessions._sessions[0]
         await drop(cloud, USERS)
         await until(lambda: session.user.sid is None)
-        monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0)
+        session.checks._session_timeout = 0
         assert await user == "it ended while we were disconnected"
 
     run_cloud(check)
@@ -169,7 +163,8 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
-            patch.setattr(user_sessions, "SETUP_TIMEOUT", 1)
+            shorter = replace(server.timings, setup_timeout=1)
+            patch.setattr(server.sessions, "_timings", shorter)
             patch.setattr(user_sessions.PlayerLauncher, "connect", never_connect)
             with pytest.raises(RefusedError, match="took too long"):
                 await cloud.connect(cloud.alice, "r1")
@@ -180,11 +175,8 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
 
 
 @pytest.fixture
-def short_silence(monkeypatch):
-    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0.6)
-    monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 0.6)
-    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
-    monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)
+def short_silence(monkeypatch, timings):
+    timings.update(session_timeout=0.6, status_interval=0.05, sensor_interval=0.05)
     monkeypatch.setattr("cloud_service.player_launcher.STOP_TIMEOUT", 0.3)
 
 
@@ -199,6 +191,12 @@ def short_silence(monkeypatch):
 def test_session_ends_when_a_peer_goes_silent(
     run_cloud, short_silence, monkeypatch, silent, reason
 ):
+    publish = robot_client.PubSub.publish
+
+    async def publish_no_readings(self, topic: str, *args, **kwargs) -> None:
+        if topic != "sensor":
+            await publish(self, topic, *args, **kwargs)
+
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
@@ -208,7 +206,7 @@ def test_session_ends_when_a_peer_goes_silent(
         if silent == "user":
             cloud.typed.put_nowait("starve")
         elif silent == "robot":
-            monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 60)
+            monkeypatch.setattr(robot_client.PubSub, "publish", publish_no_readings)
         else:
             process = server.sessions._sessions[0].player._process
             process.send_signal(signal.SIGSTOP)

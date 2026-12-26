@@ -4,7 +4,6 @@ import pytest
 from helpers import Cloud, until
 
 from cloud_service import server
-from common import cloud_connection
 
 
 class HeartbeatError(Exception):
@@ -16,8 +15,8 @@ def crash() -> None:
 
 
 @pytest.fixture(autouse=True)
-def fast_heartbeats(monkeypatch):
-    monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.05)
+def fast_heartbeats(timings):
+    timings["heartbeat_interval"] = 0.05
 
 
 def test_robot_stops_when_its_heartbeats_crash(run_cloud, caplog):

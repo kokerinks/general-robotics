@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -7,23 +8,26 @@ from aiohttp import web
 from helpers import Cloud, stop, until
 
 from cloud_service import server
-from cloud_service.robot_registry import RobotRegistry
-from cloud_service.user_sessions import UserSessions
+from cloud_service.settings import DEFAULT_TIMINGS
 from common.cloud_connection import CloudConnection
 from robot import client as robot_client
 from user import client as user_client
 
 
 @pytest.fixture
-def run_cloud(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "registry", RobotRegistry())
+def timings() -> dict[str, float]:
+    """Timings for the cloud to use instead of its defaults."""
+    return {}
+
+
+@pytest.fixture
+def run_cloud(monkeypatch, tmp_path, timings):
     monkeypatch.setattr(server, "robot_ids", {})
     monkeypatch.setattr(server, "user_ids", {})
-    monkeypatch.setattr(server, "sessions", UserSessions(server.sio))
 
     @asynccontextmanager
     async def cloud():
-        app = server.create_app(tmp_path / "cloud.db")
+        app = server.create_app(tmp_path / "cloud.db", replace(DEFAULT_TIMINGS, **timings))
         runner = web.AppRunner(app, shutdown_timeout=1)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", 0).start()

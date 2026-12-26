@@ -8,6 +8,7 @@ from socketio.exceptions import ConnectionRefusedError
 from cloud_service import server
 from cloud_service.credentials import Credentials
 from cloud_service.robot_registry import RobotRegistry
+from cloud_service.settings import DEFAULT_TIMINGS
 
 
 @pytest.fixture
@@ -20,7 +21,7 @@ def tokens(monkeypatch, tmp_path) -> dict[str, str]:
         "r2": credentials.add_robot("r2", owner="bob"),
     }
     monkeypatch.setattr(server, "credentials", credentials, raising=False)
-    monkeypatch.setattr(server, "registry", RobotRegistry())
+    monkeypatch.setattr(server, "registry", RobotRegistry(6), raising=False)
     monkeypatch.setattr(server, "robot_ids", {})
     tokens["path"] = tmp_path / "cloud.db"
     return tokens
@@ -28,7 +29,7 @@ def tokens(monkeypatch, tmp_path) -> dict[str, str]:
 
 def get_robots(tokens: dict, headers: dict) -> tuple[int, list | None]:
     async def request():
-        app = server.create_app(tokens["path"])
+        app = server.create_app(tokens["path"], DEFAULT_TIMINGS)
         async with TestClient(TestServer(app)) as client:
             response = await client.get("/robots", headers=headers)
             body = await response.json() if response.status == 200 else None

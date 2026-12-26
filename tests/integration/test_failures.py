@@ -16,10 +16,8 @@ from helpers import Cloud, until
 
 from cloud_service import server, user_sessions
 from cloud_service.credentials import Credentials
-from common import cloud_connection, session_checks, session_member
 from common.pubsub import PubSub
 from robot import client as robot_client
-from user import client as user_client
 
 ROOT = Path(__file__).parents[2]
 CRASH = signal.SIGKILL
@@ -195,7 +193,7 @@ class Relay:
 
 
 @pytest.fixture
-def links(monkeypatch):
+def links(monkeypatch, timings):
     """Relays for the direct links, by (sender, receiver)."""
     relays: dict[tuple[str, str], Relay] = {}
     connect, connect_player = PubSub.connect, user_sessions.PlayerLauncher.connect
@@ -219,13 +217,14 @@ def links(monkeypatch):
     monkeypatch.setattr(
         user_sessions.PlayerLauncher, "connect", connect_player_through_relays
     )
-    for module in (session_member, session_checks):
-        monkeypatch.setattr(module, "SESSION_TIMEOUT", 1.0)
+    timings.update(
+        heartbeat_interval=0.2,
+        status_interval=0.1,
+        sensor_interval=0.1,
+        session_timeout=1.0,
+    )
     monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
-    monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.2)
-    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.1)
     monkeypatch.setattr(robot_client, "USER_TIMEOUT", 0.5)
-    monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.1)
     return relays
 
 

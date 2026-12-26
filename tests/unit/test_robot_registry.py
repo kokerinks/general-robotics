@@ -1,6 +1,8 @@
 import pytest
 
-from cloud_service.robot_registry import HEARTBEAT_TIMEOUT, ReplacedError, RobotRegistry
+from cloud_service.robot_registry import ReplacedError, RobotRegistry
+
+OFFLINE_TIMEOUT = 6.0
 
 
 class FakeClock:
@@ -18,7 +20,7 @@ def clock() -> FakeClock:
 
 @pytest.fixture
 def registry(clock: FakeClock) -> RobotRegistry:
-    return RobotRegistry(clock)
+    return RobotRegistry(OFFLINE_TIMEOUT, clock)
 
 
 def status(registry: RobotRegistry) -> str:
@@ -44,7 +46,7 @@ def test_disconnected_robot_stays_listed_as_offline(registry, clock):
 
 def test_robot_goes_offline_when_heartbeats_stop(registry, clock):
     registry.connect("r1", "a", "first")
-    clock.now += HEARTBEAT_TIMEOUT - 0.1
+    clock.now += OFFLINE_TIMEOUT - 0.1
     assert status(registry) == "online"
     clock.now += 0.1
     assert status(registry) == "offline"
@@ -52,9 +54,9 @@ def test_robot_goes_offline_when_heartbeats_stop(registry, clock):
 
 def test_heartbeat_keeps_robot_online(registry, clock):
     registry.connect("r1", "a", "first")
-    clock.now += HEARTBEAT_TIMEOUT - 1
+    clock.now += OFFLINE_TIMEOUT - 1
     registry.heartbeat("r1", "a")
-    clock.now += HEARTBEAT_TIMEOUT - 1
+    clock.now += OFFLINE_TIMEOUT - 1
     assert status(registry) == "online"
 
 
@@ -77,7 +79,7 @@ def test_late_events_from_replaced_connection_are_ignored(registry, clock):
     registry.disconnect("r1", "a")
     assert status(registry) == "online"
 
-    clock.now += HEARTBEAT_TIMEOUT
+    clock.now += OFFLINE_TIMEOUT
     registry.heartbeat("r1", "a")
     assert status(registry) == "offline"
 

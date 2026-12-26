@@ -13,8 +13,8 @@ import socketio
 
 from cloud_service.player_launcher import PlayerLauncher
 from common.session_checks import SessionChecks
+from common.timings import Timings
 
-SETUP_TIMEOUT = 15.0  # seconds for everyone to connect to each other
 ROBOTS = "/"
 USERS = "/user"
 CHECK_INTERVAL = 1.0
@@ -50,8 +50,9 @@ class UserSession:
 
 
 class UserSessions:
-    def __init__(self, sio: socketio.AsyncServer) -> None:
+    def __init__(self, sio: socketio.AsyncServer, timings: Timings) -> None:
         self._sio = sio
+        self._timings = timings
         self._sessions: list[UserSession] = []
 
     async def start(
@@ -69,7 +70,7 @@ class UserSessions:
         )
         self._sessions.append(session)
         session.setup = asyncio.create_task(self._set_up(session))
-        await asyncio.wait({session.setup}, timeout=SETUP_TIMEOUT)
+        await asyncio.wait({session.setup}, timeout=self._timings.setup_timeout)
         if not session.setup.done():
             await self._end_session(session, "setting up the session took too long")
         elif not session.setup.cancelled() and (error := session.setup.exception()):
@@ -81,6 +82,7 @@ class UserSessions:
         session.checks = SessionChecks(
             {"robot": robot_id, "user": user_id},
             player_has_exited=lambda: session.player.has_exited,
+            session_timeout=self._timings.session_timeout,
         )
         self._sio.start_background_task(self._keep_checking, session)
 
@@ -186,7 +188,7 @@ class UserSessions:
             data,
             to=member.sid,
             namespace=member.namespace,
-            timeout=SETUP_TIMEOUT,
+            timeout=self._timings.setup_timeout,
         )
 
     async def _tell_both(self, session: UserSession, event: str, data: Any) -> None:

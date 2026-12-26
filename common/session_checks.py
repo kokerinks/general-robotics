@@ -6,7 +6,6 @@ Robots and users report who they can hear, and the cloud does the checking.
 import time
 from collections.abc import Callable, Iterable
 
-SESSION_TIMEOUT = 10.0  # seconds that a link can stay silent
 EXPECTED_TOPICS = {  # role -> peers it should keep hearing from, and on which topics
     "robot": {"user": {"status", "command"}},
     "user": {"robot": {"sensor"}, "player": {"processed"}},
@@ -24,11 +23,13 @@ class SessionChecks:
         self,
         names: dict[str, str],
         player_has_exited: Callable[[], bool],
+        session_timeout: float,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """names: the name of the robot and of the user, by role."""
         self._names = names
         self._player_has_exited = player_has_exited
+        self._session_timeout = session_timeout
         self._clock = clock
         self._last_heard = {
             (role, peer): clock()
@@ -47,9 +48,9 @@ class SessionChecks:
         if self._player_has_exited():
             return "the player stopped unexpectedly"
         for (role, peer), last_heard in self._last_heard.items():
-            if self._clock() - last_heard >= SESSION_TIMEOUT:
+            if self._clock() - last_heard >= self._session_timeout:
                 return (
                     f"{self._names[role]} lost the {peer} and could not "
-                    f"reconnect within {SESSION_TIMEOUT:g} seconds"
+                    f"reconnect within {self._session_timeout:g} seconds"
                 )
         return None

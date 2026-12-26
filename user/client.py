@@ -10,8 +10,7 @@ from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
 from common.session_member import SessionMember
 
-START_TIMEOUT = 20.0  # seconds; longer than the cloud takes to set up or give up
-STATUS_INTERVAL = 1.0  # seconds; the robot stops if it does not hear from us
+START_MARGIN = 5.0  # extra seconds for the cloud to tell us that setup failed
 
 log = logging.getLogger("user")
 
@@ -23,11 +22,16 @@ class RefusedError(Exception):
 async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
     """Run a session with a robot and return the reason it ended."""
     cloud = CloudConnection(url, {"token": token}, namespace="/user")
-    member = SessionMember(cloud, "user", work)
+
+    async def work_in_session(pubsub: PubSub) -> None:
+        await work(pubsub, (await cloud.timings()).status_interval)
+
+    member = SessionMember(cloud, "user", work_in_session)
     try:
         await cloud.connect()
+        timings = await cloud.timings()
         if error := await cloud.call(
-            "start_session", robot_id, timeout=START_TIMEOUT
+            "start_session", robot_id, timeout=timings.setup_timeout + START_MARGIN
         ):
             raise RefusedError(error)
         return await cloud.wait_for(member.wait_for_end())
@@ -36,7 +40,7 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
         await cloud.close()
 
 
-async def work(pubsub: PubSub) -> None:
+async def work(pubsub: PubSub, status_interval: float) -> None:
     """Send typed commands and print everything received."""
     await pubsub.publish_status("ready")
     updating = asyncio.Event()  # cleared by "starve", to test losing the user
@@ -44,7 +48,7 @@ async def work(pubsub: PubSub) -> None:
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(send_commands(pubsub, updating))
         tasks.create_task(print_messages(pubsub))
-        tasks.create_task(repeat_status(pubsub, updating))
+        tasks.create_task(repeat_status(pubsub, updating, status_interval))
 
 
 async def send_commands(pubsub: PubSub, updating: asyncio.Event) -> None:
@@ -71,9 +75,11 @@ async def print_messages(pubsub: PubSub) -> None:
         await pubsub.receive()  # prints the message
 
 
-async def repeat_status(pubsub: PubSub, updating: asyncio.Event) -> None:
+async def repeat_status(
+    pubsub: PubSub, updating: asyncio.Event, interval: float
+) -> None:
     """Keep telling the robot that we are still here."""
     while True:
-        await asyncio.sleep(STATUS_INTERVAL)
+        await asyncio.sleep(interval)
         await updating.wait()
         await pubsub.publish_status("ready", repeat=True)

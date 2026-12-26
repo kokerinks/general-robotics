@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 
 from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
-from common.session_checks import SESSION_TIMEOUT, heard_peers
+from common.session_checks import heard_peers
 
 log = logging.getLogger("session")
 
@@ -19,11 +19,13 @@ class SessionMember:
         work: Callable[[PubSub], Awaitable[None]],
     ) -> None:
         """Run work(pubsub) from when a session is ready until it ends."""
+        self._cloud = cloud
         self._role = role
         self._work = work
         self._working: asyncio.Task | None = None
         self._session_id: str | None = None
         self._pubsub: PubSub | None = None
+        self._session_timeout = 0.0  # seconds; set when a session starts
         self._timeout: asyncio.TimerHandle | None = None
         self._giving_up: asyncio.Task | None = None
         self._ended = asyncio.Event()
@@ -59,6 +61,7 @@ class SessionMember:
     async def _open_pubsub(self, data: dict) -> dict:
         """Start our pub/sub server and return its endpoint."""
         await self.close("replaced by a new session")
+        self._session_timeout = (await self._cloud.timings()).session_timeout
         self._session_id = data["session_id"]
         self._pubsub = PubSub(
             self._role, data["robot_id"], name=data[f"{self._role}_id"]
@@ -107,12 +110,12 @@ class SessionMember:
         if self._timeout:
             self._timeout.cancel()
         self._timeout = asyncio.get_running_loop().call_later(
-            SESSION_TIMEOUT, self._give_up
+            self._session_timeout, self._give_up
         )
 
     def _give_up(self) -> None:
         reason = (
             "lost the cloud and could not reconnect "
-            f"within {SESSION_TIMEOUT:g} seconds"
+            f"within {self._session_timeout:g} seconds"
         )
         self._giving_up = asyncio.create_task(self.close(reason))

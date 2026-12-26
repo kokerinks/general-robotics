@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 from helpers import Cloud, stop, until
 
-from cloud_service import server, user_sessions
+from cloud_service import server, user_session, user_sessions
 from robot import client as robot_client
 from user.client import StartError
 
@@ -19,7 +19,7 @@ TRUE = shutil.which("true")
 @pytest.fixture(autouse=True)
 def short_timeouts(monkeypatch, caplog, timings):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
+    monkeypatch.setattr(user_session, "CHECK_INTERVAL", 0.1)
     timings.update(
         session_timeout=3, heartbeat_interval=0.1, heartbeat_reply_timeout=0.5
     )
@@ -90,7 +90,7 @@ def test_user_that_drops_during_setup_is_told(run_cloud, monkeypatch):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
-            patch.setattr(user_sessions.PlayerLauncher, "start", never_start)
+            patch.setattr(user_session.PlayerLauncher, "start", never_start)
             user = cloud.connect(cloud.alice, "r1")
             await until(lambda: cloud.user_member and cloud.user_member._session_id)
             await drop(cloud, USERS)
@@ -217,7 +217,7 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
         with monkeypatch.context() as patch:
             shorter = replace(server.timings, setup_timeout=1)
             patch.setattr(server.sessions, "_timings", shorter)
-            patch.setattr(user_sessions.PlayerLauncher, "connect", never_connect)
+            patch.setattr(user_session.PlayerLauncher, "connect", never_connect)
             with pytest.raises(StartError, match="took too long"):
                 await cloud.connect(cloud.alice, "r1")
         await until(lambda: not server.sessions._sessions)

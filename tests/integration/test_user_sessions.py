@@ -4,7 +4,7 @@ import logging
 import pytest
 from helpers import Cloud, is_ready, stop, until
 
-from cloud_service import server, user_sessions
+from cloud_service import server, user_session
 from cloud_service.user_sessions import SessionError
 from robot import client as robot_client
 from user.client import StartError
@@ -84,7 +84,7 @@ def test_failed_setup_leaves_nothing_behind(run_cloud, monkeypatch):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
-            patch.setattr(user_sessions.PlayerLauncher, "start", fail)
+            patch.setattr(user_session.PlayerLauncher, "start", fail)
             with pytest.raises(StartError, match="the session could not be set up"):
                 await cloud.connect(cloud.alice, "r1")
         await until(lambda: not server.sessions._sessions)

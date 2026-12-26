@@ -27,6 +27,7 @@ class PubSub:
         self._role = role
         self._robot_id = robot_id
         self._name = name
+        self.heard: set[str] = set()  # topics received since this was last cleared
         self._context = zmq.asyncio.Context()
         # XPUB is a PUB socket that also reports each new subscriber.
         self._publisher = self._context.socket(zmq.XPUB)
@@ -76,6 +77,7 @@ class PubSub:
                 break
             except ValueError as error:
                 log.warning("ignored a malformed message: %s", error)
+        self.heard.add(topic)
         if not message.get("repeat"):
             log.info("%-9s %s", topic, json.dumps(message))
         return topic, message

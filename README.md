@@ -40,7 +40,7 @@ USER_TOKEN=<user token> .venv/bin/python -m user.cli connect robot-1
 
 Once `connect` says the session is ready, type `forward`, `backward`, `left`, `right`, `stop` or `reset` and press Enter. Ctrl-C ends the session.
 
-To test losing the user, type `starve`. It stops updating the robot, which then stops moving after 2 seconds. `feed` starts the updates again.
+To test losing the user, type `starve`. It stops updating the robot, which then stops moving after 2 seconds. `feed` starts the updates again. After 10 seconds without them, the session ends.
 
 The robot is a fake [JetBot](https://github.com/NVIDIA-AI-IOT/jetbot) with the same methods as the real one.
 

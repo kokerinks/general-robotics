@@ -97,6 +97,12 @@ class Sessions:
         )
         log.info("%s lost the cloud, waiting for it to reconnect", member.name)
 
+    async def peer_lost(self, sid: str, peer: object) -> None:
+        """End a session because one member no longer hears from another."""
+        session, member = self._find(sid)
+        if session and peer in ("user", "robot", "player"):
+            await self._end_session(session, f"{member.name} lost the {peer}")
+
     async def resume_robot(self, robot_id: str, sid: str, session_id: object) -> bool:
         for session in list(self._sessions):
             if session.robot.name != robot_id:

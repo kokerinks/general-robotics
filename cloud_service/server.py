@@ -86,6 +86,13 @@ async def resume_robot_session(sid: str, session_id: object = None) -> bool:
     return bool(robot_id) and await sessions.resume_robot(robot_id, sid, session_id)
 
 
+@sio.on("peer_lost", namespace=ROBOTS)
+@sio.on("peer_lost", namespace=USERS)
+async def peer_lost(sid: str, peer: object = None) -> None:
+    # In the background, because ending a session can take a few seconds.
+    sio.start_background_task(sessions.peer_lost, sid, peer)
+
+
 @sio.on("disconnect", namespace=ROBOTS)
 async def disconnect_robot(sid: str, reason: str) -> None:
     if robot_id := robot_ids.pop(sid, None):

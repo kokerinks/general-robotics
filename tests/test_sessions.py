@@ -148,7 +148,7 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
         assert "lost the user" not in caplog.text
 
         cloud.typed.put_nowait("starve")
-        await until(lambda: "stopped: lost the user" in caplog.text)
+        await until(lambda: '"status": "stopped: lost the user"' in caplog.text)
         assert is_ready()  # the session goes on
 
         caplog.clear()

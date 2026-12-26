@@ -9,6 +9,7 @@ from helpers import Cloud, stop, until
 from cloud_service import server, sessions
 from common import session_member
 from robot import client as robot_client
+from user import client as user_client
 from user.client import RefusedError
 
 ROBOTS = sessions.ROBOTS
@@ -169,5 +170,44 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
                 await cloud.connect(cloud.alice, "r1")
         assert not server.sessions._sessions
         await cloud.start_session("r1")
+
+    run_cloud(check)
+
+
+@pytest.fixture
+def short_silence(monkeypatch):
+    monkeypatch.setattr(session_member, "SILENCE_TIMEOUT", 0.6)
+    monkeypatch.setattr(session_member, "SILENCE_CHECK_INTERVAL", 0.1)
+    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
+    monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)
+    monkeypatch.setattr("cloud_service.player_launcher.STOP_TIMEOUT", 0.3)
+
+
+@pytest.mark.parametrize(
+    "silent, reason",
+    [
+        ("user", "r1 lost the user"),
+        ("robot", "alice lost the robot"),
+        ("player", "alice lost the player"),
+    ],
+)
+def test_session_ends_when_a_peer_goes_silent(
+    run_cloud, short_silence, monkeypatch, silent, reason
+):
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        user = await cloud.start_session("r1")
+        await asyncio.sleep(1.5)
+        assert not user.done()  # nobody is silent yet
+
+        if silent == "user":
+            cloud.typed.put_nowait("starve")
+        elif silent == "robot":
+            monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 60)
+        else:
+            process = server.sessions._sessions[0].player._process
+            process.send_signal(signal.SIGSTOP)
+        assert await user == reason
+        await until(lambda: not server.sessions._sessions)
 
     run_cloud(check)

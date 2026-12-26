@@ -33,7 +33,7 @@ class Cloud:
         await until(lambda: user.done() or is_ready())
         assert not user.done(), user.exception()
         # Tests may cut the connection next, so let the user start working first.
-        await until(lambda: self.user_member._working)
+        await until(lambda: self.user_member._work_task)
         return user
 
     def _start(self, coroutine) -> asyncio.Task:
@@ -43,7 +43,7 @@ class Cloud:
 
 def is_ready() -> bool:
     active = server.sessions._sessions
-    return bool(active) and active[0].setup.done()
+    return bool(active) and active[0].is_set_up
 
 
 async def until(condition) -> None:

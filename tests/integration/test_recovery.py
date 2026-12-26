@@ -7,19 +7,19 @@ from dataclasses import replace
 import pytest
 from helpers import Cloud, stop, until
 
-from cloud_service import server, user_sessions
+from cloud_service import server, session_registry, user_session
 from robot import client as robot_client
 from user.client import StartError
 
-ROBOTS = user_sessions.ROBOTS
-USERS = user_sessions.USERS
+ROBOTS = session_registry.ROBOTS
+USERS = session_registry.USERS
 TRUE = shutil.which("true")
 
 
 @pytest.fixture(autouse=True)
 def short_timeouts(monkeypatch, caplog, timings):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
+    monkeypatch.setattr(user_session, "CHECK_INTERVAL", 0.1)
     timings.update(
         session_timeout=3, heartbeat_interval=0.1, heartbeat_reply_timeout=0.5
     )
@@ -60,7 +60,7 @@ def test_session_starts_despite_a_drop_as_it_becomes_ready(
         drops = []
 
         async def drop_once_set_up() -> None:
-            await until(lambda: server.sessions._sessions[0].setup.done())
+            await until(lambda: server.sessions._sessions[0].is_set_up)
             await drop(cloud, namespace)
 
         async def lose_first_ready(event: str, *args, **kwargs) -> None:
@@ -90,7 +90,7 @@ def test_user_that_drops_during_setup_is_told(run_cloud, monkeypatch):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
-            patch.setattr(user_sessions.PlayerLauncher, "start", never_start)
+            patch.setattr(user_session.PlayerLauncher, "start", never_start)
             user = cloud.connect(cloud.alice, "r1")
             await until(lambda: cloud.user_member and cloud.user_member._session_id)
             await drop(cloud, USERS)
@@ -127,7 +127,7 @@ def test_returning_after_the_session_ended_closes_it(run_cloud):
         user = await cloud.start_session("r1")
         session = server.sessions._sessions[0]
         await drop(cloud, USERS)
-        await until(lambda: session.user.sid is None)
+        await until(lambda: session.user.connection_id is None)
         session.checks._session_timeout = 0
         assert await user == "the session ended while we were disconnected"
 
@@ -140,7 +140,7 @@ def test_crashed_user_can_connect_again_straight_away(run_cloud):
         await cloud.start_session("r1")
         old = server.sessions._sessions[0]
         await drop(cloud, USERS, reconnect=False)
-        await until(lambda: old.user.sid is None)
+        await until(lambda: old.user.connection_id is None)
 
         with pytest.raises(StartError, match="robot not found"):
             await cloud.connect(cloud.bob, "r1")
@@ -148,7 +148,7 @@ def test_crashed_user_can_connect_again_straight_away(run_cloud):
         await until(lambda: old not in server.sessions._sessions)
         assert old.end_reason == "alice started a new session"
         await until(lambda: server.sessions._sessions)
-        await until(lambda: server.sessions._sessions[0].setup.done())
+        await until(lambda: server.sessions._sessions[0].is_set_up)
 
     run_cloud(check)
 
@@ -217,7 +217,7 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
         with monkeypatch.context() as patch:
             shorter = replace(server.timings, setup_timeout=1)
             patch.setattr(server.sessions, "_timings", shorter)
-            patch.setattr(user_sessions.PlayerLauncher, "connect", never_connect)
+            patch.setattr(user_session.PlayerLauncher, "connect", never_connect)
             with pytest.raises(StartError, match="took too long"):
                 await cloud.connect(cloud.alice, "r1")
         await until(lambda: not server.sessions._sessions)

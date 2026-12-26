@@ -62,7 +62,7 @@ async def join_session(args: argparse.Namespace, token: str) -> None:
         reason = await member.wait_for_end()
         sys.exit(f"error: the session ended early: {reason}")
     finally:
-        await member.close("the benchmark is over")
+        await member.end_session("the benchmark is over")
         await cloud.close()
 
 

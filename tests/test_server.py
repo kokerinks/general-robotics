@@ -4,9 +4,9 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 from socketio.exceptions import ConnectionRefusedError
 
-import server
-from credentials import Credentials
-from registry import RobotRegistry
+from cloud_service import server
+from cloud_service.credentials import Credentials
+from cloud_service.registry import RobotRegistry
 
 
 @pytest.fixture

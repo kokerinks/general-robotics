@@ -1,4 +1,4 @@
-"""Cloud service: tracks connected robots and lists them for users."""
+"""Cloud service: tracks robots and connects users to them."""
 
 import argparse
 import logging
@@ -9,8 +9,9 @@ from pathlib import Path
 import socketio
 from aiohttp import web
 
-from credentials import DEFAULT_PATH, Credentials
-from registry import ReplacedError, RobotRegistry
+from cloud_service.credentials import DEFAULT_PATH, Credentials
+from cloud_service.registry import ReplacedError, RobotRegistry
+from cloud_service.sessions import USERS, SessionError, Sessions
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
 # from heartbeats instead; see registry.py.
@@ -27,7 +28,9 @@ sio = socketio.AsyncServer(
 )
 credentials: Credentials  # opened by create_app()
 registry = RobotRegistry()
+sessions = Sessions(sio)
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
+user_ids: dict[str, str] = {}  # sid -> user_id
 
 
 def unauthorized() -> socketio.exceptions.ConnectionRefusedError:
@@ -81,6 +84,47 @@ async def disconnect(sid: str, reason: str) -> None:
     if robot_id := robot_ids.pop(sid, None):
         registry.disconnect(robot_id, sid)
         log.info("%s disconnected: %s", robot_id, reason)
+        await sessions.end_for(sid, f"{robot_id} disconnected")
+
+
+@sio.on("connect", namespace=USERS)
+async def connect_user(sid: str, environ: dict, auth: dict | None) -> None:
+    """Accept a user, or refuse them by raising."""
+    match auth:
+        case {"token": str(token)} if user_id := credentials.find_user(token):
+            user_ids[sid] = user_id
+            log.info("user %s connected", user_id)
+        case _:
+            log.warning("refused a user with an invalid token")
+            raise socketio.exceptions.ConnectionRefusedError("invalid token")
+
+
+@sio.on("heartbeat", namespace=USERS)
+async def user_heartbeat(sid: str) -> None:
+    """Socket.IO replies by itself, which tells the user we are still here."""
+
+
+@sio.on("start_session", namespace=USERS)
+async def start_session(sid: str, robot_id: object) -> str | None:
+    """Connect a user to a robot. Return an error message if that fails."""
+    user_id = user_ids[sid]
+    if robot_id not in credentials.robots_owned_by(user_id):
+        return "robot not found"
+    robot_sid = registry.online_connection(robot_id)
+    if robot_sid is None:
+        return f"{robot_id} is offline"
+    try:
+        await sessions.start(robot_id, robot_sid, user_id, sid)
+    except SessionError as error:
+        return str(error)
+    return None
+
+
+@sio.on("disconnect", namespace=USERS)
+async def disconnect_user(sid: str, reason: str) -> None:
+    if user_id := user_ids.pop(sid, None):
+        log.info("user %s disconnected: %s", user_id, reason)
+        await sessions.end_for(sid, "the user disconnected")
 
 
 async def list_robots(request: web.Request) -> web.Response:

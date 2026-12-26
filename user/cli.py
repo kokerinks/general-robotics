@@ -1,11 +1,17 @@
-"""User client: one-shot commands against the cloud service."""
+"""User client: lists robots and connects to them."""
 
 import argparse
+import asyncio
 import json
+import logging
 import os
 import sys
 import urllib.error
 import urllib.request
+
+import socketio
+
+from user.session import RefusedError, connect_to_robot
 
 
 def list_robots(url: str, token: str, show_all: bool) -> None:
@@ -29,6 +35,18 @@ def list_robots(url: str, token: str, show_all: bool) -> None:
         print(f"{robot['robot_id']:<20} {robot['status']:<8} {last_heartbeat}")
 
 
+def connect(url: str, token: str, robot_id: str) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
+    try:
+        asyncio.run(connect_to_robot(url, token, robot_id))
+    except KeyboardInterrupt:
+        pass
+    except RefusedError as error:
+        sys.exit(f"error: {error}")
+    except (TimeoutError, socketio.exceptions.SocketIOError):
+        sys.exit("error: could not connect to the cloud; see the reason above")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="https://127.0.0.1:8080")
@@ -37,6 +55,8 @@ def main() -> None:
     list_command.add_argument(
         "--all", action="store_true", help="include registered robots that are offline"
     )
+    connect_command = commands.add_parser("connect", help="connect to a robot")
+    connect_command.add_argument("robot_id")
     args = parser.parse_args()
     if not args.url.startswith("https://"):
         parser.error("--url must start with https://, so the token is encrypted")
@@ -47,6 +67,8 @@ def main() -> None:
     try:
         if args.command == "list":
             list_robots(args.url, token, args.all)
+        else:
+            connect(args.url, token, args.robot_id)
     except urllib.error.HTTPError as error:
         if error.code == 401:
             sys.exit("error: the cloud rejected your token")

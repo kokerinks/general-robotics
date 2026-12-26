@@ -1,0 +1,93 @@
+"""Keeps a robot or user connected to the cloud service."""
+
+import asyncio
+import logging
+from collections.abc import Callable
+from typing import Any
+
+import socketio
+
+CONNECT_TIMEOUT = 30.0  # total seconds to keep trying the first connection
+HANDSHAKE_TIMEOUT = 5.0  # seconds for the cloud to accept or refuse us
+HEARTBEAT_INTERVAL = 2.0  # seconds between heartbeats
+HEARTBEAT_REPLY_TIMEOUT = 2.0  # seconds without a reply before reconnecting
+
+log = logging.getLogger("connection")
+
+
+class CloudConnection:
+    def __init__(self, url: str, auth: dict, namespace: str = "/") -> None:
+        self._url = url
+        self._auth = auth
+        self._namespace = namespace
+        self._heartbeats: asyncio.Task | None = None
+        self.on_disconnect: Callable[[], None] = lambda: None
+        # Retries use exponential backoff with jitter: about 0.5s, 1s, 2s, 4s, then 5s.
+        self._sio = socketio.AsyncClient(
+            reconnection_delay=0.5,
+            reconnection_delay_max=5,
+            randomization_factor=0.25,
+            handle_sigint=False,  # let asyncio.run handle Ctrl-C
+        )
+        self.on("connect", self._connected)
+        self.on("connect_error", self._connect_failed)
+        self.on("disconnect", self._disconnected)
+
+    def on(self, event: str, handler: Callable) -> None:
+        self._sio.on(event, handler, namespace=self._namespace)
+
+    async def call(self, event: str, data: Any = None, timeout: float = 60) -> Any:
+        """Send an event to the cloud and return its reply."""
+        return await self._sio.call(
+            event, data, namespace=self._namespace, timeout=timeout
+        )
+
+    async def connect(self) -> None:
+        async with asyncio.timeout(CONNECT_TIMEOUT):
+            await self._sio.connect(
+                self._url,
+                auth=self._auth,
+                transports=["websocket"],
+                namespaces=[self._namespace],
+                wait_timeout=HANDSHAKE_TIMEOUT,
+                retry=True,
+            )
+        self._heartbeats = asyncio.create_task(self._send_heartbeats())
+
+    async def wait(self) -> None:
+        """Return once the cloud replaces us or refuses to let us reconnect."""
+        await self._sio.wait()
+
+    async def close(self) -> None:
+        if self._heartbeats:
+            self._heartbeats.cancel()
+        await self._sio.disconnect()
+
+    async def _connected(self) -> None:
+        log.info("connected to cloud")
+
+    async def _connect_failed(self, reason: object) -> None:
+        log.warning("connection failed: %s", reason)
+        # The cloud sends a dict when it refuses us; other failures are plain text.
+        if isinstance(reason, dict):
+            # In the background, because shutdown() waits for this handler to finish.
+            self._sio.start_background_task(self._sio.shutdown)
+
+    async def _disconnected(self, reason: str) -> None:
+        log.warning("disconnected: %s", reason)
+        self.on_disconnect()
+
+    async def _send_heartbeats(self) -> None:
+        while True:
+            # Skip beats while disconnected; they resume after reconnecting.
+            if self._sio.connected:
+                websocket = self._sio.eio.ws
+                try:
+                    await self.call("heartbeat", timeout=HEARTBEAT_REPLY_TIMEOUT)
+                except socketio.exceptions.TimeoutError:
+                    # Unless Socket.IO has already replaced the dead connection,
+                    # close it. Socket.IO then reconnects by itself.
+                    if self._sio.eio.ws is websocket:
+                        log.warning("no reply to heartbeat, dropping the connection")
+                        await websocket.close()
+            await asyncio.sleep(HEARTBEAT_INTERVAL)

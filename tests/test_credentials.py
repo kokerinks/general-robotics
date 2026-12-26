@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from credentials import Credentials
+from cloud_service.credentials import Credentials
 
 
 @pytest.fixture

@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from credentials import DEFAULT_PATH, Credentials
+from cloud_service.credentials import DEFAULT_PATH, Credentials
 
 
 def main() -> None:

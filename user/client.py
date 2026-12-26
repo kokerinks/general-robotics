@@ -30,7 +30,7 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
             "start_session", robot_id, timeout=START_TIMEOUT
         ):
             raise RefusedError(error)
-        return await member.wait_for_end()
+        return await cloud.wait_for(member.wait_for_end())
     finally:
         await member.close("you quit")
         await cloud.close()

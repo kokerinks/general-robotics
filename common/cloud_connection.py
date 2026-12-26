@@ -60,7 +60,21 @@ class CloudConnection:
         """Return once the cloud replaces us or refuses to let us reconnect."""
         # Shielded, because cancelling _sio.wait() would cut the connection without
         # telling the cloud that we quit.
-        await asyncio.shield(self._sio.wait())
+        await self.wait_for(asyncio.shield(self._sio.wait()))
+
+    async def wait_for(self, awaitable: Awaitable[Any]) -> Any:
+        """Wait for something, but raise if our heartbeats crash first."""
+        waiting = asyncio.ensure_future(awaitable)
+        try:
+            await asyncio.wait(
+                {waiting, self._heartbeats}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if not waiting.done():
+                log.error("stopping, because sending heartbeats failed")
+                self._heartbeats.result()  # raises the error
+            return waiting.result()
+        finally:
+            waiting.cancel()
 
     async def close(self) -> None:
         if self._heartbeats:
@@ -91,6 +105,8 @@ class CloudConnection:
                 reply = await self.call(
                     "heartbeat", data, timeout=HEARTBEAT_REPLY_TIMEOUT
                 )
+            except socketio.exceptions.BadNamespaceError:
+                pass  # the connection was lost just now, so try again later
             except socketio.exceptions.TimeoutError:
                 # Unless Socket.IO has already replaced the dead connection,
                 # close it. Socket.IO then reconnects by itself.

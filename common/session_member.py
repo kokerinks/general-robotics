@@ -28,49 +28,58 @@ class SessionMember:
         self._session_timeout = 0.0  # seconds; set when a session starts
         self._timeout: asyncio.TimerHandle | None = None
         self._giving_up: asyncio.Task | None = None
-        self._ready = asyncio.Event()
         self._ended = asyncio.Event()
         self._end_reason = ""
         cloud.on("open_pubsub", self._open_pubsub)
         cloud.on("connect_peer", self._connect_peer)
         cloud.on("session_ready", self._session_ready)
-        cloud.on("session_end", self.close)
+        cloud.on("session_end", self._session_end)
         cloud.heartbeat_data = self._heartbeat_data
         cloud.on_heartbeat_reply = self._heartbeat_reply
-
-    async def wait_until_ready(self) -> None:
-        await self._ready.wait()
 
     async def wait_for_end(self) -> str:
         """Wait until the session ends and return the reason."""
         await self._ended.wait()
         return self._end_reason
 
+    async def join_session(self, session_id: str) -> None:
+        """Follow a session until it ends, starting before it has been set up."""
+        if session_id == self._session_id:
+            return
+        await self.close("replaced by a new session")
+        self._session_timeout = (await self._cloud.timings()).session_timeout
+        self._session_id = session_id
+        self._restart_timeout()
+
     async def close(self, reason: str) -> None:
         """End our side of the session, if there is one."""
+        if not self._session_id:
+            return
+        self._session_id = None
+        self._timeout.cancel()
         pubsub, self._pubsub = self._pubsub, None
         working, self._working = self._working, None
+        if working:
+            # Let the work stop first, so it never uses a closed connection.
+            working.cancel()
+            await asyncio.wait({working})
         if pubsub:
-            self._session_id = None
-            self._timeout.cancel()
-            if working:
-                # Let the work stop first, so it never uses a closed connection.
-                working.cancel()
-                await asyncio.wait({working})
             await pubsub.close()
-            log.info("session ended: %s", reason)
-            self._end_reason = reason
-            self._ended.set()
+        log.info("session ended: %s", reason)
+        self._end_reason = reason
+        self._ended.set()
+
+    async def _session_end(self, data: dict) -> None:
+        # Setup can fail before we have joined, and we still need the reason.
+        await self.join_session(data["session_id"])
+        await self.close(data["reason"])
 
     async def _open_pubsub(self, data: dict) -> dict:
         """Start our pub/sub server and return its endpoint."""
-        await self.close("replaced by a new session")
-        self._session_timeout = (await self._cloud.timings()).session_timeout
-        self._session_id = data["session_id"]
+        await self.join_session(data["session_id"])
         self._pubsub = PubSub(
             self._role, data["robot_id"], name=data[f"{self._role}_id"]
         )
-        self._restart_timeout()
         self._pubsub.connect(data["player"])
         log.info("pub/sub server started at %s", self._pubsub.address)
         return self._pubsub.endpoint
@@ -87,7 +96,6 @@ class SessionMember:
             return
         log.info("session ready: user, %s and player are connected", robot_id)
         self._working = asyncio.create_task(self._run_work(self._pubsub))
-        self._ready.set()
 
     async def _run_work(self, pubsub: PubSub) -> None:
         try:
@@ -97,9 +105,11 @@ class SessionMember:
 
     def _heartbeat_data(self) -> dict | None:
         """Tell the cloud which session we are in, and which peers we can hear."""
-        if not self._pubsub:
+        if not self._session_id:
             return None
-        topics, self._pubsub.heard = self._pubsub.heard, set()
+        topics = set()
+        if self._pubsub:
+            topics, self._pubsub.heard = self._pubsub.heard, set()
         return {
             "session_id": self._session_id,
             "hears": heard_peers(self._role, topics),

@@ -56,7 +56,7 @@ def test_session_starts_despite_a_drop_as_it_becomes_ready(
     run_cloud, monkeypatch, caplog, namespace
 ):
     async def check(cloud: Cloud) -> None:
-        emit, start = server.sio.emit, server.sessions.start
+        emit = server.sio.emit
         drops = []
 
         async def drop_once_set_up() -> None:
@@ -70,12 +70,7 @@ def test_session_starts_despite_a_drop_as_it_becomes_ready(
                     return
             await emit(event, *args, **kwargs)
 
-        async def start_and_lose_reply(*args) -> None:
-            await start(*args)
-            await until(lambda: "waiting for it to reconnect" in caplog.text)
-
         monkeypatch.setattr(server.sio, "emit", lose_first_ready)
-        monkeypatch.setattr(server.sessions, "start", start_and_lose_reply)
         await cloud.start_robot("r1")
         user = cloud.connect(cloud.alice, "r1")
         await until(lambda: caplog.text.count("session ready: ") == 2)
@@ -84,6 +79,23 @@ def test_session_starts_despite_a_drop_as_it_becomes_ready(
         assert drops and not user.done()
         await asyncio.sleep(0.3)  # several heartbeats
         assert caplog.text.count("session ready: ") == 2  # nobody starts twice
+
+    run_cloud(check)
+
+
+def test_user_that_drops_during_setup_is_told(run_cloud, monkeypatch):
+    async def never_start(robot_id: str) -> None:
+        await asyncio.sleep(60)
+
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        with monkeypatch.context() as patch:
+            patch.setattr(user_sessions.PlayerLauncher, "start", never_start)
+            user = cloud.connect(cloud.alice, "r1")
+            await until(lambda: cloud.user_member and cloud.user_member._session_id)
+            await drop(cloud, USERS)
+            assert await user == "it ended while we were disconnected"
+        await cloud.start_session("r1")
 
     run_cloud(check)
 
@@ -188,8 +200,8 @@ def test_player_that_dies_at_startup_is_reported(run_cloud, monkeypatch):
         with monkeypatch.context() as patch:
             # "true" ignores its arguments and exits without printing an address.
             patch.setattr("cloud_service.player_launcher.sys.executable", TRUE)
-            with pytest.raises(RefusedError, match="could not be set up"):
-                await cloud.connect(cloud.alice, "r1")
+            ended = await cloud.connect(cloud.alice, "r1")
+        assert ended == "the session could not be set up"
         await until(lambda: not server.sessions._sessions)
 
     run_cloud(check)
@@ -205,8 +217,8 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
             shorter = replace(server.timings, setup_timeout=1)
             patch.setattr(server.sessions, "_timings", shorter)
             patch.setattr(user_sessions.PlayerLauncher, "connect", never_connect)
-            with pytest.raises(RefusedError, match="took too long"):
-                await cloud.connect(cloud.alice, "r1")
+            ended = await cloud.connect(cloud.alice, "r1")
+        assert ended == "setting up the session took too long"
         await until(lambda: not server.sessions._sessions)
         await cloud.start_session("r1")
 

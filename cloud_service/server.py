@@ -156,19 +156,21 @@ async def user_heartbeat(sid: str, data: object = None) -> bool:
 
 
 @sio.on("start_session", namespace=USERS)
-async def start_session(sid: str, robot_id: object) -> str | None:
-    """Connect a user to a robot. Return an error message if that fails."""
+async def start_session(sid: str, robot_id: object) -> dict[str, str]:
+    """Reply straight away with the new session's ID, or an error if refused.
+
+    The user hears separately when the session is ready, or why setup failed.
+    """
     user_id = user_ids[sid]
     if robot_id not in credentials.robots_owned_by(user_id):
-        return "robot not found"
+        return {"error": "robot not found"}
     robot_sid = registry.online_connection(robot_id)
     if robot_sid is None:
-        return f"{robot_id} is offline"
+        return {"error": f"{robot_id} is offline"}
     try:
-        await sessions.start(robot_id, robot_sid, user_id, sid)
+        return {"session_id": await sessions.start(robot_id, robot_sid, user_id, sid)}
     except SessionError as error:
-        return str(error)
-    return None
+        return {"error": str(error)}
 
 
 @sio.on("disconnect", namespace=USERS)

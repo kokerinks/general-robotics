@@ -33,7 +33,7 @@ class Cloud:
         await until(lambda: user.done() or is_ready())
         assert not user.done(), user.exception()
         # Tests may cut the connection next, so let the user start working first.
-        await self.user_member.wait_until_ready()
+        await until(lambda: self.user_member._working)
         return user
 
     def _start(self, coroutine) -> asyncio.Task:

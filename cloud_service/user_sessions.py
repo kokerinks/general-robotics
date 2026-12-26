@@ -23,7 +23,7 @@ log = logging.getLogger("sessions")
 
 
 class SessionError(Exception):
-    """A session could not start. The message is shown to the user."""
+    """A session is not allowed. The message is shown to the user."""
 
 
 @dataclass
@@ -57,7 +57,8 @@ class UserSessions:
 
     async def start(
         self, robot_id: str, robot_sid: str, user_id: str, user_sid: str
-    ) -> None:
+    ) -> str:
+        """Begin setting up a session and return its ID, or raise SessionError."""
         await self._end_abandoned(robot_id, user_id)
         for other in self._sessions:
             if other.robot.name == robot_id:
@@ -70,6 +71,12 @@ class UserSessions:
         )
         self._sessions.append(session)
         session.setup = asyncio.create_task(self._set_up(session))
+        self._sio.start_background_task(self._run_session, session)
+        return session.id
+
+    async def _run_session(self, session: UserSession) -> None:
+        """See a session through its setup, then keep checking it until it ends."""
+        robot_id, user_id = session.robot.name, session.user.name
         await asyncio.wait({session.setup}, timeout=self._timings.setup_timeout)
         if not session.setup.done():
             await self._end_session(session, "setting up the session took too long")
@@ -77,14 +84,14 @@ class UserSessions:
             log.error("session for %s failed", robot_id, exc_info=error)
             await self._end_session(session, "the session could not be set up")
         if session.end_reason:
-            raise SessionError(session.end_reason)
+            return
         log.info("session started: %s and %s", user_id, robot_id)
         session.checks = SessionChecks(
             {"robot": robot_id, "user": user_id},
             player_has_exited=lambda: session.player.has_exited,
             session_timeout=self._timings.session_timeout,
         )
-        self._sio.start_background_task(self._keep_checking, session)
+        await self._keep_checking(session)
 
     async def quit(self, sid: str) -> None:
         """End the session that this connection belongs to, if any."""
@@ -198,7 +205,9 @@ class UserSessions:
         session.setup.cancel()
         await asyncio.wait({session.setup})
         for member in (session.robot, session.user):
-            await self._tell(member, "session_end", reason)
+            await self._tell(
+                member, "session_end", {"session_id": session.id, "reason": reason}
+            )
         if session.player:
             await session.player.stop()
         self._sessions.remove(session)

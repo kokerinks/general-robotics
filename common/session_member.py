@@ -131,7 +131,10 @@ class SessionMember:
             )
 
     def _give_up(self) -> None:
-        reason = "could not reconnect to the cloud in time"
+        reason = (
+            "lost the cloud and could not reconnect "
+            f"within {RECONNECT_TIMEOUT:g} seconds"
+        )
         self._giving_up = asyncio.create_task(self.close(reason))
 
     def _cancel_timeout(self) -> None:

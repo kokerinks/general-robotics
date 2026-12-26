@@ -53,8 +53,8 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
 @pytest.mark.parametrize(
     "namespace, reason",
     [
-        (ROBOTS, "r1 did not reconnect in time"),
-        (USERS, "could not reconnect to the cloud in time"),
+        (ROBOTS, "r1 lost the cloud and could not reconnect within 0.3 seconds"),
+        (USERS, "lost the cloud and could not reconnect within 0.3 seconds"),
     ],
 )
 def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reason):
@@ -176,6 +176,7 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
 
 @pytest.fixture
 def short_silence(monkeypatch):
+    monkeypatch.setattr(sessions, "SILENCE_TIMEOUT", 0.6)
     monkeypatch.setattr(session_member, "SILENCE_TIMEOUT", 0.6)
     monkeypatch.setattr(session_member, "SILENCE_CHECK_INTERVAL", 0.1)
     monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
@@ -207,7 +208,7 @@ def test_session_ends_when_a_peer_goes_silent(
         else:
             process = server.sessions._sessions[0].player._process
             process.send_signal(signal.SIGSTOP)
-        assert await user == reason
+        assert await user == f"{reason} and could not reconnect within 0.6 seconds"
         await until(lambda: not server.sessions._sessions)
 
     run_cloud(check)

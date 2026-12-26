@@ -9,7 +9,7 @@ from typing import Any
 import socketio
 
 from cloud_service.player_launcher import PlayerLauncher
-from common.session_member import RECONNECT_TIMEOUT
+from common.session_member import RECONNECT_TIMEOUT, SILENCE_TIMEOUT
 
 SETUP_TIMEOUT = 15.0  # seconds for everyone to connect to each other
 ROBOTS = "/"
@@ -93,7 +93,8 @@ class Sessions:
             self._sio.start_background_task,
             self._end_session,
             session,
-            f"{member.name} did not reconnect in time",
+            f"{member.name} lost the cloud and could not reconnect "
+            f"within {RECONNECT_TIMEOUT:g} seconds",
         )
         log.info("%s lost the cloud, waiting for it to reconnect", member.name)
 
@@ -101,7 +102,11 @@ class Sessions:
         """End a session because one member no longer hears from another."""
         session, member = self._find(sid)
         if session and peer in ("user", "robot", "player"):
-            await self._end_session(session, f"{member.name} lost the {peer}")
+            reason = (
+                f"{member.name} lost the {peer} and could not reconnect "
+                f"within {SILENCE_TIMEOUT:g} seconds"
+            )
+            await self._end_session(session, reason)
 
     async def resume_robot(self, robot_id: str, sid: str, session_id: object) -> bool:
         for session in list(self._sessions):

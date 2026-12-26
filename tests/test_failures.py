@@ -16,7 +16,7 @@ from helpers import Cloud, until
 
 from cloud_service import server, sessions
 from cloud_service.credentials import Credentials
-from common import session_member
+from common import cloud_connection, session_member
 from common.pubsub import PubSub
 from robot import client as robot_client
 from user import client as user_client
@@ -220,8 +220,9 @@ def links(monkeypatch):
         sessions.PlayerLauncher, "connect", connect_player_through_relays
     )
     for module in (session_member, sessions):
-        monkeypatch.setattr(module, "SILENCE_TIMEOUT", 1.0)
-    monkeypatch.setattr(session_member, "SILENCE_CHECK_INTERVAL", 0.1)
+        monkeypatch.setattr(module, "SESSION_TIMEOUT", 1.0)
+    monkeypatch.setattr(sessions, "CHECK_INTERVAL", 0.1)
+    monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.2)
     monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.1)
     monkeypatch.setattr(robot_client, "USER_TIMEOUT", 0.5)
     monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.1)

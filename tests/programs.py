@@ -21,10 +21,8 @@ LIMIT = 1.0  # seconds; 10 in the real programs
 
 def shorten_limits() -> None:
     for module in (session_member, sessions):
-        module.RECONNECT_TIMEOUT = LIMIT
-        module.SILENCE_TIMEOUT = LIMIT
-    session_member.SILENCE_CHECK_INTERVAL = 0.1
-    session_member.REPLY_TIMEOUT = 0.5
+        module.SESSION_TIMEOUT = LIMIT
+    sessions.CHECK_INTERVAL = 0.1
     cloud_connection.HANDSHAKE_TIMEOUT = 0.5
     cloud_connection.HEARTBEAT_INTERVAL = 0.2
     cloud_connection.HEARTBEAT_REPLY_TIMEOUT = 0.5

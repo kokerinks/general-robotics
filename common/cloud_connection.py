@@ -21,8 +21,9 @@ class CloudConnection:
         self._auth = auth
         self._namespace = namespace
         self._heartbeats: asyncio.Task | None = None
-        self.on_connect: Callable[[], Awaitable[None]] | None = None
-        self.on_disconnect: Callable[[], Awaitable[None]] | None = None
+        # What to send with each heartbeat, and what to do with (sent, reply).
+        self.heartbeat_data: Callable[[], Any] = lambda: None
+        self.on_heartbeat_reply: Callable[[Any, Any], Awaitable[None]] | None = None
         # Retries use exponential backoff with jitter: about 0.5s, 1s, 2s, 4s, then 5s.
         self._sio = socketio.AsyncClient(
             reconnection_delay=0.5,
@@ -68,9 +69,6 @@ class CloudConnection:
 
     async def _connected(self) -> None:
         log.info("connected to cloud")
-        if self.on_connect:
-            # In the background, because Socket.IO waits for this handler.
-            self._sio.start_background_task(self.on_connect)
 
     async def _connect_failed(self, reason: object) -> None:
         log.warning("connection failed: %s", reason)
@@ -81,20 +79,25 @@ class CloudConnection:
 
     async def _disconnected(self, reason: str) -> None:
         log.warning("disconnected: %s", reason)
-        if self.on_disconnect:
-            await self.on_disconnect()
 
     async def _send_heartbeats(self) -> None:
         while True:
-            # Skip beats while disconnected; they resume after reconnecting.
-            if self._sio.connected:
-                websocket = self._sio.eio.ws
-                try:
-                    await self.call("heartbeat", timeout=HEARTBEAT_REPLY_TIMEOUT)
-                except socketio.exceptions.TimeoutError:
-                    # Unless Socket.IO has already replaced the dead connection,
-                    # close it. Socket.IO then reconnects by itself.
-                    if self._sio.eio.ws is websocket:
-                        log.warning("no reply to heartbeat, dropping the connection")
-                        await websocket.close()
+            if not self._sio.connected:
+                await asyncio.sleep(0.1)  # send one soon after reconnecting
+                continue
+            websocket = self._sio.eio.ws
+            data = self.heartbeat_data()
+            try:
+                reply = await self.call(
+                    "heartbeat", data, timeout=HEARTBEAT_REPLY_TIMEOUT
+                )
+            except socketio.exceptions.TimeoutError:
+                # Unless Socket.IO has already replaced the dead connection,
+                # close it. Socket.IO then reconnects by itself.
+                if self._sio.eio.ws is websocket:
+                    log.warning("no reply to heartbeat, dropping the connection")
+                    await websocket.close()
+            else:
+                if self.on_heartbeat_reply:
+                    await self.on_heartbeat_reply(data, reply)
             await asyncio.sleep(HEARTBEAT_INTERVAL)

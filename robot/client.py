@@ -16,7 +16,7 @@ from robot.simulated_robot import SimulatedRobot
 
 SENSOR_INTERVAL = 1.0  # seconds between readings
 USER_TIMEOUT = 2.0  # seconds without hearing from the user before stopping
-COMMANDS = ("forward", "backward", "stop")
+COMMANDS = ("forward", "backward", "stop", "reset")
 
 log = logging.getLogger("robot")
 
@@ -53,7 +53,11 @@ async def send_readings(robot: SimulatedRobot, pubsub: PubSub) -> None:
     while True:
         await pubsub.publish("sensor", {"state": robot.distance})
         await asyncio.sleep(SENSOR_INTERVAL)
+        was_locked = robot.locked
         robot.advance(SENSOR_INTERVAL)
+        if robot.locked and not was_locked:
+            log.warning("emergency stop: too close")
+            await pubsub.publish_status("emergency stop: too close")
 
 
 async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
@@ -71,11 +75,13 @@ async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
         if topic != "command":
             continue
         command = message["command"]
-        if command in COMMANDS:
-            getattr(robot, command)()
-            status = robot.movement
-        else:
+        if command not in COMMANDS:
             status = f"unknown command: {command}"
+        elif robot.locked and command != "reset":
+            status = "locked: only reset is accepted"
+        else:
+            getattr(robot, command)()
+            status = "reset" if command == "reset" else robot.movement
         log.info(status)
         await pubsub.publish_status(status)
 

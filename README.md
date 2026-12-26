@@ -38,7 +38,7 @@ USER_TOKEN=<user token> .venv/bin/python -m user.cli connect robot-1
 
 `SSL_CERT_FILE` makes the robot and user trust the development certificate.
 
-Once `connect` says the session is ready, type `forward`, `backward` or `stop` and press Enter. Ctrl-C ends the session.
+Once `connect` says the session is ready, type `forward`, `backward`, `stop` or `reset` and press Enter. Ctrl-C ends the session.
 
 Each program prints every message it receives. The player's output appears in terminal 1, labelled with its robot's ID.
 
@@ -54,5 +54,5 @@ Each program prints every message it receives. The player's output appears in te
 - Each robot has one owner, and only the owner can connect to it. An admin registers both.
 - A session is one user, one robot and one player. A robot can only be in one session at a time, but a user can have several, one per robot.
 - The user, robot and player can reach each other directly over the network.
-- The sensor measures the distance in cm to the nearest obstacle. Below 10 cm is `too close`. The player only warns; the user decides what to do.
+- The sensor measures the distance in cm to the nearest obstacle. Below 10 cm is `too close`. The player only warns, but at 5 cm the robot stops by itself and then only accepts `reset`, which puts it back at its starting distance.
 - There is one cloud server, so SQLite and in-memory robot status are enough.

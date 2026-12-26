@@ -16,8 +16,14 @@ def test_robot_moves_until_stopped():
     assert robot.distance == 27.5
 
 
-def test_robot_cannot_drive_through_the_wall():
+def test_robot_locks_when_too_close_until_reset():
     robot = SimulatedRobot()
     robot.forward()
-    robot.advance(60)
-    assert robot.distance == 0
+    robot.advance(10)
+    assert (robot.distance, robot.locked) == (5.5, False)
+    robot.advance(1)
+    assert (robot.distance, robot.locked) == (5, True)
+    assert robot.movement == "stopped"
+    robot.reset()
+    robot.advance(1)
+    assert (robot.distance, robot.locked) == (25.5, False)

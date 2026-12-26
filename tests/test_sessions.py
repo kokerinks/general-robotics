@@ -198,7 +198,15 @@ def test_readings_and_commands_flow_between_everyone(
         await received('{"from": "r1", "status": "unknown command: fly"}')
         await received('command   {"command": "forward"}')
         await received('{"from": "r1", "status": "moving forward"}')
-        await received('processed {"state": 0.0, "status": "too close"}')
+        await received('{"from": "r1", "status": "emergency stop: too close"}')
+        await received('processed {"state": 5.0, "status": "too close"}')
+
+        cloud.typed.put_nowait("backward")
+        await received('{"from": "r1", "status": "locked: only reset is accepted"}')
+        caplog.clear()
+        cloud.typed.put_nowait("reset")
+        await received('{"from": "r1", "status": "reset"}')
+        await received('processed {"state": 25.5, "status": "normal"}')
         await stop(user)
 
     run_cloud(check)

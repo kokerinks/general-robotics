@@ -29,15 +29,16 @@ chmod 600 cloud_service/key.pem
 .venv/bin/python -m cloud_service.register user alice
 .venv/bin/python -m cloud_service.register robot robot-1 --owner alice
 
-.venv/bin/python -m cloud_service.server                           # terminal 1
+cp robot/.env.example robot/.env    # then set ROBOT_TOKEN in it
+cp user/.env.example user/.env      # then set USER_TOKEN in it
 
-export SSL_CERT_FILE=cloud_service/cert.pem                        # terminals 2 and 3
-ROBOT_TOKEN=<robot token> .venv/bin/python -m robot.client robot-1 # terminal 2
-USER_TOKEN=<user token> .venv/bin/python -m user.cli list          # terminal 3
-USER_TOKEN=<user token> .venv/bin/python -m user.cli connect robot-1
+.venv/bin/python -m cloud_service.server            # terminal 1
+.venv/bin/python -m robot.client                    # terminal 2
+.venv/bin/python -m user.cli list                   # terminal 3
+.venv/bin/python -m user.cli connect robot-1
 ```
 
-`SSL_CERT_FILE` makes the robot and user trust the development certificate.
+Each service has a `.env.example` listing its settings. Command options and environment variables take priority over `.env`.
 
 Once `connect` says the session is ready, type `forward`, `backward`, `left`, `right`, `stop` or `reset` and press Enter. Ctrl-C ends the session.
 

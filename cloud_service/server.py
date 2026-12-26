@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import logging
+import os
 import ssl
 import sys
 from collections.abc import Awaitable, Callable
@@ -10,6 +11,7 @@ from pathlib import Path
 
 import socketio
 from aiohttp import web
+from dotenv import load_dotenv
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 from cloud_service.robot_registry import ReplacedError, RobotRegistry
@@ -189,12 +191,16 @@ def create_app(database_path: Path) -> web.Application:
 
 
 def main() -> None:
+    load_dotenv(Path(__file__).with_name(".env"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--database", type=Path, default=DEFAULT_PATH)
-    parser.add_argument("--cert", type=Path, default=HERE / "cert.pem")
-    parser.add_argument("--key", type=Path, default=HERE / "key.pem")
+    parser.add_argument("--host", default=os.environ.get("CLOUD_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=os.environ.get("CLOUD_PORT", 8080))
+    database = os.environ.get("CLOUD_DATABASE", DEFAULT_PATH)
+    parser.add_argument("--database", type=Path, default=database)
+    cert = os.environ.get("CLOUD_CERT", HERE / "cert.pem")
+    parser.add_argument("--cert", type=Path, default=cert)
+    key = os.environ.get("CLOUD_KEY", HERE / "key.pem")
+    parser.add_argument("--key", type=Path, default=key)
     args = parser.parse_args()
     ssl_context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     try:

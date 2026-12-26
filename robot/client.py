@@ -6,8 +6,10 @@ import logging
 import os
 import sys
 import uuid
+from pathlib import Path
 
 import socketio
+from dotenv import load_dotenv
 
 from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
@@ -95,10 +97,14 @@ async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
 
 
 def main() -> None:
+    load_dotenv(Path(__file__).with_name(".env"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("robot_id")
-    parser.add_argument("--url", default="https://127.0.0.1:8080")
+    parser.add_argument("robot_id", nargs="?", default=os.environ.get("ROBOT_ID"))
+    url = os.environ.get("CLOUD_URL", "https://127.0.0.1:8080")
+    parser.add_argument("--url", default=url)
     args = parser.parse_args()
+    if not args.robot_id:
+        parser.error("give a robot ID, or set ROBOT_ID")
     if not args.url.startswith("https://"):
         parser.error("--url must start with https://, so the token is encrypted")
     token = os.environ.get("ROBOT_TOKEN")

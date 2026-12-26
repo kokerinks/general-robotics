@@ -7,12 +7,13 @@ and only the two peers whose public keys it was given can subscribe to it.
 import asyncio
 import json
 import logging
+import os
 
 import zmq
 import zmq.asyncio
 from zmq.auth.asyncio import AsyncioAuthenticator
 
-HOST = "127.0.0.1"
+DEFAULT_HOST = "127.0.0.1"
 PEER_COUNT = 2
 SUBSCRIPTIONS = {
     "robot": ["command", "status"],
@@ -47,8 +48,9 @@ class PubSub:
         self._publisher.setsockopt(zmq.XPUB_VERBOSE, 1)
         self._publisher.curve_server = True  # refuses anyone without encryption
         self._publisher.curve_secretkey = secret_key
-        port = self._publisher.bind_to_random_port(f"tcp://{HOST}")
-        self.address = f"tcp://{HOST}:{port}"
+        host = os.environ.get("PUBSUB_HOST", DEFAULT_HOST)
+        port = self._publisher.bind_to_random_port(f"tcp://{host}")
+        self.address = f"tcp://{host}:{port}"
         # What a peer needs to connect to us.
         self.endpoint = {"address": self.address, "public_key": public_key.decode()}
         self._subscriber = self._context.socket(zmq.SUB)

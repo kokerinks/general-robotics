@@ -101,7 +101,7 @@ class Benchmark:
         process = subprocess.Popen(
             [sys.executable, "-m", *map(str, module)],
             cwd=ROOT,
-            env={**os.environ, **(environment or {})},
+            env={**os.environ, "PYTHON_DOTENV_DISABLED": "1", **(environment or {})},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=self._log,

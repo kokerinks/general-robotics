@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import ssl
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -30,6 +31,8 @@ class CloudConnection:
             reconnection_delay_max=5,
             randomization_factor=0.25,
             handle_sigint=False,  # let asyncio.run handle Ctrl-C
+            # By default, aiohttp reads SSL_CERT_FILE too early: before .env is loaded.
+            websocket_extra_options={"ssl": ssl.create_default_context()},
         )
         self.on("connect", self._connected)
         self.on("connect_error", self._connect_failed)

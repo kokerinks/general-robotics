@@ -8,8 +8,10 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import socketio
+from dotenv import load_dotenv
 from prompt_toolkit.patch_stdout import patch_stdout
 
 from user.client import RefusedError, connect_to_robot
@@ -52,8 +54,10 @@ def connect(url: str, token: str, robot_id: str) -> None:
 
 
 def main() -> None:
+    load_dotenv(Path(__file__).with_name(".env"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="https://127.0.0.1:8080")
+    url = os.environ.get("CLOUD_URL", "https://127.0.0.1:8080")
+    parser.add_argument("--url", default=url)
     commands = parser.add_subparsers(dest="command", required=True)
     list_command = commands.add_parser("list", help="list your connected robots")
     list_command.add_argument(

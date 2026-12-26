@@ -1,9 +1,11 @@
 """Cloud service: tracks robots and connects users to them."""
 
 import argparse
+import asyncio
 import logging
 import ssl
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import socketio
@@ -17,20 +19,48 @@ from cloud_service.sessions import ROBOTS, USERS, SessionError, Sessions
 # from heartbeats instead; see registry.py.
 PING_INTERVAL = 2
 PING_TIMEOUT = 4
+LOGIN_TIMEOUT = 5.0  # seconds to log in before the connection is closed
 SHUTDOWN_TIMEOUT = 1.0  # seconds to wait for open connections when stopping
 
 HERE = Path(__file__).parent
+LOGIN_TIMER = web.RequestKey("LOGIN_TIMER", asyncio.TimerHandle)
 log = logging.getLogger("cloud")
 
 
 sio = socketio.AsyncServer(
-    async_mode="aiohttp", ping_interval=PING_INTERVAL, ping_timeout=PING_TIMEOUT
+    async_mode="aiohttp",
+    transports=["websocket"],
+    ping_interval=PING_INTERVAL,
+    ping_timeout=PING_TIMEOUT,
 )
 credentials: Credentials  # opened by create_app()
 registry = RobotRegistry()
 sessions = Sessions(sio)
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
 user_ids: dict[str, str] = {}  # sid -> user_id
+
+
+@web.middleware
+async def require_login(
+    request: web.Request,
+    handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
+) -> web.StreamResponse:
+    """Close a connection that does not log in, so that it cannot block others."""
+
+    def close() -> None:
+        log.warning("closed a connection that did not log in")
+        request.transport.abort()
+
+    timer = asyncio.get_running_loop().call_later(LOGIN_TIMEOUT, close)
+    request[LOGIN_TIMER] = timer
+    try:
+        return await handler(request)  # for a WebSocket, returns once it closes
+    finally:
+        timer.cancel()
+
+
+def logged_in(environ: dict) -> None:
+    environ["aiohttp.request"][LOGIN_TIMER].cancel()
 
 
 def unauthorized() -> socketio.exceptions.ConnectionRefusedError:
@@ -65,6 +95,7 @@ async def connect_robot(sid: str, environ: dict, auth: dict | None) -> None:
         raise socketio.exceptions.ConnectionRefusedError(
             "replaced by a newer connection"
         ) from None
+    logged_in(environ)
     robot_ids[sid] = robot_id
     log.info("%s connected", robot_id)
     if old_sid is not None:
@@ -95,6 +126,7 @@ async def connect_user(sid: str, environ: dict, auth: dict | None) -> None:
     """Accept a user, or refuse them by raising."""
     match auth:
         case {"token": str(token)} if user_id := credentials.find_user(token):
+            logged_in(environ)
             user_ids[sid] = user_id
             log.info("user %s connected", user_id)
         case _:
@@ -150,7 +182,7 @@ async def list_robots(request: web.Request) -> web.Response:
 def create_app(database_path: Path) -> web.Application:
     global credentials
     credentials = Credentials(database_path)
-    app = web.Application()
+    app = web.Application(middlewares=[require_login])
     app.add_routes([web.get("/robots", list_robots)])
     sio.attach(app)
     return app
@@ -177,6 +209,7 @@ def main() -> None:
         port=args.port,
         ssl_context=ssl_context,
         access_log=None,
+        keepalive_timeout=LOGIN_TIMEOUT,  # closes connections that send nothing
         shutdown_timeout=SHUTDOWN_TIMEOUT,
     )
 

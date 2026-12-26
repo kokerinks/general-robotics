@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import MagicMock
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -38,7 +39,8 @@ def get_robots(tokens: dict, headers: dict) -> tuple[int, list | None]:
 
 def test_robot_with_valid_token_is_accepted(tokens):
     auth = {"robot_id": "r1", "token": tokens["r1"], "instance_id": "first"}
-    asyncio.run(server.connect_robot("sid", {}, auth))
+    environ = {"aiohttp.request": MagicMock()}
+    asyncio.run(server.connect_robot("sid", environ, auth))
     assert server.robot_ids == {"sid": "r1"}
 
 

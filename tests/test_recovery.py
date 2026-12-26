@@ -7,7 +7,7 @@ import pytest
 from helpers import Cloud, stop, until
 
 from cloud_service import server, sessions
-from common import cloud_connection, session_member
+from common import cloud_connection, session_checks, session_member
 from robot import client as robot_client
 from user import client as user_client
 from user.client import RefusedError
@@ -20,7 +20,7 @@ TRUE = shutil.which("true")
 @pytest.fixture(autouse=True)
 def short_timeouts(monkeypatch, caplog):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(sessions, "SESSION_TIMEOUT", 3)
+    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 3)
     monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 3)
     monkeypatch.setattr(sessions, "CHECK_INTERVAL", 0.1)
     monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.1)
@@ -59,7 +59,7 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
     ],
 )
 def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reason):
-    monkeypatch.setattr(sessions, "SESSION_TIMEOUT", 0.3)
+    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0.3)
     monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 0.3)
 
     async def check(cloud: Cloud) -> None:
@@ -73,7 +73,7 @@ def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reaso
 
 
 def test_returning_after_the_session_ended_closes_it(run_cloud, monkeypatch):
-    monkeypatch.setattr(sessions, "SESSION_TIMEOUT", 0)
+    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0)
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
@@ -177,7 +177,7 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
 
 @pytest.fixture
 def short_silence(monkeypatch):
-    monkeypatch.setattr(sessions, "SESSION_TIMEOUT", 0.6)
+    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0.6)
     monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 0.6)
     monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
     monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)

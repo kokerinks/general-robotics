@@ -1,29 +1,23 @@
-"""Sets up sessions between a user, a robot and a player, and keeps checking them.
+"""Sets up and ends sessions between a user, a robot and a player.
 
-A session stays on only while every check passes: see Sessions._failed_check().
+A session stays on only while every check in common/session_checks.py passes.
 """
 
 import asyncio
 import logging
 import secrets
-import time
 from dataclasses import dataclass, field
 from typing import Any
 
 import socketio
 
 from cloud_service.player_launcher import PlayerLauncher
-from common.session_member import EXPECTED_TOPICS, SESSION_TIMEOUT
+from common.session_checks import SessionChecks
 
 SETUP_TIMEOUT = 15.0  # seconds for everyone to connect to each other
 ROBOTS = "/"
 USERS = "/user"
 CHECK_INTERVAL = 1.0
-LINKS = [  # (who, must keep hearing from)
-    ("robot", "cloud"),
-    ("user", "cloud"),
-    *((role, peer) for role, peers in EXPECTED_TOPICS.items() for peer in peers),
-]
 
 log = logging.getLogger("sessions")
 
@@ -49,7 +43,7 @@ class Session:
     player: PlayerLauncher | None = None
     setup: asyncio.Task | None = None
     end_reason: str | None = None
-    last_heard: dict[tuple[str, str], float] = field(default_factory=dict)  # by link
+    checks: SessionChecks | None = None  # once it is set up
 
     def member(self, role: str) -> Member:
         return self.robot if role == "robot" else self.user
@@ -84,6 +78,10 @@ class Sessions:
         if session.end_reason:
             raise SessionError(session.end_reason)
         log.info("session started: %s and %s", user_id, robot_id)
+        session.checks = SessionChecks(
+            {"robot": robot_id, "user": user_id},
+            player_has_exited=lambda: session.player.has_exited,
+        )
         self._sio.start_background_task(self._keep_checking, session)
 
     async def quit(self, sid: str) -> None:
@@ -116,9 +114,8 @@ class Sessions:
                 if member.sid != sid:
                     member.sid = sid
                     log.info("%s is back in its session", name)
-                for peer in ["cloud", *hears]:
-                    if (role, peer) in LINKS:
-                        session.last_heard[role, peer] = time.monotonic()
+                if session.checks:
+                    session.checks.record(role, hears)
                 return True
             if role == "robot" and member.sid != sid:
                 # In the background, so that the robot gets its reply in time.
@@ -128,24 +125,10 @@ class Sessions:
         return False
 
     async def _keep_checking(self, session: Session) -> None:
-        session.last_heard = dict.fromkeys(LINKS, time.monotonic())
         while not session.end_reason:
             await asyncio.sleep(CHECK_INTERVAL)
-            if reason := self._failed_check(session):
+            if reason := session.checks.failure():
                 await self._end_session(session, reason)
-
-    def _failed_check(self, session: Session) -> str | None:
-        """Return why the session must end, or None if every check passes."""
-        if session.player.has_exited:
-            return "the player stopped unexpectedly"
-        for role, peer in LINKS:
-            silence = time.monotonic() - session.last_heard[role, peer]
-            if silence >= SESSION_TIMEOUT:
-                return (
-                    f"{session.member(role).name} lost the {peer} and could not "
-                    f"reconnect within {SESSION_TIMEOUT:g} seconds"
-                )
-        return None
 
     def _find(self, sid: str) -> tuple[Session, Member] | tuple[None, None]:
         for session in self._sessions:

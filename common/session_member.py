@@ -6,12 +6,7 @@ from collections.abc import Awaitable, Callable
 
 from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
-
-SESSION_TIMEOUT = 10.0  # seconds that a check can go without passing
-EXPECTED_TOPICS = {  # role -> peers it should keep hearing from, and on which topics
-    "robot": {"user": {"status", "command"}},
-    "user": {"robot": {"sensor"}, "player": {"processed"}},
-}
+from common.session_checks import SESSION_TIMEOUT, heard_peers
 
 log = logging.getLogger("session")
 
@@ -94,9 +89,10 @@ class SessionMember:
         if not self._pubsub:
             return None
         topics, self._pubsub.heard = self._pubsub.heard, set()
-        expected = EXPECTED_TOPICS[self._role]
-        hears = [peer for peer in expected if expected[peer] & topics]
-        return {"session_id": self._session_id, "hears": hears}
+        return {
+            "session_id": self._session_id,
+            "hears": heard_peers(self._role, topics),
+        }
 
     async def _heartbeat_reply(self, sent: dict | None, still_on: bool) -> None:
         if sent is None or sent["session_id"] != self._session_id:

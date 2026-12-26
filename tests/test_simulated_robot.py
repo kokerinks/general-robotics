@@ -1,7 +1,6 @@
 import pytest
 
-from robot.fake_jetbot import Robot
-from robot.simulated_robot import SimulatedRobot
+from robot.simulated_robot import JetBot, SimulatedRobot
 
 
 @pytest.mark.parametrize(
@@ -14,7 +13,7 @@ from robot.simulated_robot import SimulatedRobot
     ],
 )
 def test_jetbot_methods_set_the_motors(command, motors):
-    jetbot = Robot()
+    jetbot = JetBot()
     getattr(jetbot, command)(speed=0.5)
     assert (jetbot.left_motor.value, jetbot.right_motor.value) == motors
     jetbot.stop()
@@ -31,19 +30,19 @@ def test_distance_follows_the_movement():
         ("backward", 25.5),
         ("stop", 25.5),
     ]:
-        robot.move(command)
+        getattr(robot, command)()
         robot.advance(1)
         assert robot.distance == distance
 
 
 def test_robot_locks_when_too_close_until_reset():
     robot = SimulatedRobot()
-    robot.move("forward")
+    robot.forward()
     robot.advance(10)
     assert (robot.distance, robot.locked) == (5.5, False)
     robot.advance(1)
     assert (robot.distance, robot.locked) == (5, True)
-    assert robot.movement == "stopped"
+    assert not robot.moving
     robot.reset()
     robot.advance(1)
     assert (robot.distance, robot.locked) == (25.5, False)

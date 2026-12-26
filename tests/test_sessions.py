@@ -7,7 +7,7 @@ from aiohttp import web
 
 from cloud_service import server, sessions
 from cloud_service.registry import RobotRegistry
-from cloud_service.sessions import Sessions
+from cloud_service.sessions import SessionError, Sessions
 from robot import robot
 from user import session
 from user.session import RefusedError, connect_to_robot
@@ -134,8 +134,26 @@ def test_sessions_that_are_not_allowed_are_refused(run_cloud):
         await cloud.start_session("r1")
         with pytest.raises(RefusedError, match="r1 is already in use"):
             await cloud.connect(cloud.alice, "r1")
-        with pytest.raises(RefusedError, match="already connected to r1"):
-            await cloud.connect(cloud.alice, "r2")
+        user_sid = server.sessions._sessions[0].user_sid
+        with pytest.raises(SessionError, match="needs its own connection"):
+            await server.sessions.start("r2", "r2-sid", "alice", user_sid)
+
+    run_cloud(check)
+
+
+def test_user_can_control_several_robots_at_once(run_cloud):
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        await cloud.start_robot("r2")
+        first = await cloud.start_session("r1")
+        second = cloud.connect(cloud.alice, "r2")
+        await until(lambda: len(server.sessions._sessions) == 2)
+        await until(lambda: server.sessions._sessions[1].setup.done())
+
+        await stop(first)
+        await until(lambda: len(server.sessions._sessions) == 1)
+        assert server.sessions._sessions[0].robot_id == "r2"
+        assert not second.done()
 
     run_cloud(check)
 

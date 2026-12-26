@@ -52,7 +52,7 @@ Each program prints every message it receives. The player's output appears in te
 ## Assumptions
 
 - Each robot has one owner, and only the owner can connect to it. An admin registers both.
-- A session is one user, one robot and one player. A user or robot can only be in one session at a time.
+- A session is one user, one robot and one player. A robot can only be in one session at a time, but a user can have several, one per robot.
 - The user, robot and player can reach each other directly over the network.
 - The sensor measures the distance in cm to the nearest obstacle. Below 10 cm is `too close`. The player only warns; the user decides what to do.
 - There is one cloud server, so SQLite and in-memory robot status are enough.

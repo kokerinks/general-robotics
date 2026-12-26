@@ -10,13 +10,13 @@ from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
 from common.session_member import SessionMember
 
-START_MARGIN = 5.0  # extra seconds for the cloud to tell us that setup failed
+START_TIMEOUT = 10.0  # seconds for the cloud to accept or refuse a session
 
 log = logging.getLogger("user")
 
 
-class RefusedError(Exception):
-    """The cloud refused to start a session."""
+class StartError(Exception):
+    """A session was refused, or could not be set up."""
 
 
 async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
@@ -29,12 +29,14 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
     member = SessionMember(cloud, "user", work_in_session)
     try:
         await cloud.connect()
-        timings = await cloud.timings()
-        if error := await cloud.call(
-            "start_session", robot_id, timeout=timings.setup_timeout + START_MARGIN
-        ):
-            raise RefusedError(error)
-        return await cloud.wait_for(member.wait_for_end())
+        reply = await cloud.call("start_session", robot_id, timeout=START_TIMEOUT)
+        if "error" in reply:
+            raise StartError(reply["error"])
+        await member.join_session(reply["session_id"])
+        reason = await cloud.wait_for(member.wait_for_end())
+        if not member.was_ready:
+            raise StartError(reason)
+        return reason
     finally:
         await member.close("you quit")
         await cloud.close()

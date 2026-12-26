@@ -10,6 +10,7 @@ from helpers import Cloud, stop, until
 from cloud_service import server
 from cloud_service.settings import DEFAULT_TIMINGS
 from common.cloud_connection import CloudConnection
+from common.session_member import SessionMember
 from robot import client as robot_client
 from user import client as user_client
 
@@ -37,17 +38,14 @@ def run_cloud(monkeypatch, tmp_path, timings):
 
         def create_connection(*args, namespace: str = "/") -> CloudConnection:
             connection = CloudConnection(*args, namespace=namespace)
-            call = connection.call
-
-            async def recorded_call(event: str, *args, **kwargs) -> object:
-                reply = await call(event, *args, **kwargs)
-                running.replies.append(event)
-                return reply
-
-            connection.call = recorded_call
             running.connections[namespace] = connection
             return connection
 
+        def create_user_member(*args) -> SessionMember:
+            running.user_member = SessionMember(*args)
+            return running.user_member
+
+        monkeypatch.setattr(user_client, "SessionMember", create_user_member)
         for client in (robot_client, user_client):
             monkeypatch.setattr(client, "CloudConnection", create_connection)
         try:

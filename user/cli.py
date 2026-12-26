@@ -14,7 +14,7 @@ import socketio
 from dotenv import load_dotenv
 from prompt_toolkit.patch_stdout import patch_stdout
 
-from user.client import RefusedError, connect_to_robot
+from user.client import StartError, connect_to_robot
 
 LIST_TIMEOUT = 5.0  # seconds for the cloud to reply with the list of robots
 
@@ -49,7 +49,7 @@ def connect(url: str, token: str, robot_id: str) -> None:
             asyncio.run(connect_to_robot(url, token, robot_id))
     except KeyboardInterrupt:
         pass
-    except RefusedError as error:
+    except StartError as error:
         sys.exit(f"error: {error}")
     except (TimeoutError, socketio.exceptions.SocketIOError):
         sys.exit("error: could not connect to the cloud; see the reason above")

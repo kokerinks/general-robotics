@@ -23,7 +23,7 @@ log = logging.getLogger("sessions")
 
 
 class SessionError(Exception):
-    """A session could not start. The message is shown to the user."""
+    """A session is not allowed. The message is shown to the user."""
 
 
 @dataclass
@@ -57,7 +57,8 @@ class UserSessions:
 
     async def start(
         self, robot_id: str, robot_sid: str, user_id: str, user_sid: str
-    ) -> None:
+    ) -> str:
+        """Begin setting up a session and return its ID, or raise SessionError."""
         await self._end_abandoned(robot_id, user_id)
         for other in self._sessions:
             if other.robot.name == robot_id:
@@ -70,6 +71,12 @@ class UserSessions:
         )
         self._sessions.append(session)
         session.setup = asyncio.create_task(self._set_up(session))
+        self._sio.start_background_task(self._run_session, session)
+        return session.id
+
+    async def _run_session(self, session: UserSession) -> None:
+        """See a session through its setup, then keep checking it until it ends."""
+        robot_id, user_id = session.robot.name, session.user.name
         await asyncio.wait({session.setup}, timeout=self._timings.setup_timeout)
         if not session.setup.done():
             await self._end_session(session, "setting up the session took too long")
@@ -77,24 +84,24 @@ class UserSessions:
             log.error("session for %s failed", robot_id, exc_info=error)
             await self._end_session(session, "the session could not be set up")
         if session.end_reason:
-            raise SessionError(session.end_reason)
+            return
         log.info("session started: %s and %s", user_id, robot_id)
         session.checks = SessionChecks(
             {"robot": robot_id, "user": user_id},
             player_has_exited=lambda: session.player.has_exited,
             session_timeout=self._timings.session_timeout,
         )
-        self._sio.start_background_task(self._keep_checking, session)
+        await self._keep_checking(session)
 
     async def quit(self, sid: str) -> None:
         """End the session that this connection belongs to, if any."""
-        session, member = self._find(sid)
+        session, member = self._find_session_by_connection(sid)
         if session:
             await self._end_session(session, f"{member.name} disconnected")
 
     async def connection_lost(self, sid: str) -> None:
         """Note that a member is gone. The checks end the session if it stays away."""
-        session, member = self._find(sid)
+        session, member = self._find_session_by_connection(sid)
         if session and not session.setup.done():
             await self._end_session(session, f"{member.name} disconnected")
         elif session:
@@ -104,27 +111,28 @@ class UserSessions:
     def heartbeat(self, role: str, name: str, sid: str, data: object) -> bool:
         """Record who a robot or user can hear. Return whether its session is on."""
         match data:
-            case {"session_id": str(session_id), "hears": list(hears)}:
-                pass
+            case {
+                "session_id": str(session_id),
+                "hears": list(hears),
+                "working": bool(working),
+            }:
+                session = self._find_session_by_id(role, name, session_id)
             case _:
-                session_id, hears = None, []
-        for session in self._sessions:
-            member = session.member(role)
-            if member.name != name:
-                continue
-            if session.id == session_id:
-                if member.sid != sid:
-                    member.sid = sid
-                    log.info("%s is back in its session", name)
-                if session.checks:
-                    session.checks.record(role, hears)
-                return True
-            if role == "robot" and member.sid != sid:
-                # In the background, so that the robot gets its reply in time.
-                self._sio.start_background_task(
-                    self._end_session, session, f"{name} restarted"
-                )
-        return False
+                session = None
+        if not session:
+            if role == "robot":
+                self._end_if_restarted(name, sid)
+            return False
+
+        member = session.member(role)
+        if member.sid != sid:
+            member.sid = sid
+            log.info("%s is back in its session", name)
+        if session.checks:
+            session.checks.record(role, hears)
+            if not working:
+                self._repeat_ready(session, member)
+        return True
 
     async def _keep_checking(self, session: UserSession) -> None:
         while not session.end_reason:
@@ -132,12 +140,36 @@ class UserSessions:
             if reason := session.checks.failure():
                 await self._end_session(session, reason)
 
-    def _find(self, sid: str) -> tuple[UserSession, Member] | tuple[None, None]:
+    def _find_session_by_connection(
+        self, sid: str
+    ) -> tuple[UserSession, Member] | tuple[None, None]:
         for session in self._sessions:
             for member in (session.robot, session.user):
                 if member.sid == sid:
                     return session, member
         return None, None
+
+    def _find_session_by_id(
+        self, role: str, name: str, session_id: str
+    ) -> UserSession | None:
+        """Find a session by its ID, but only if this robot or user is part of it."""
+        for session in self._sessions:
+            if session.id == session_id and session.member(role).name == name:
+                return session
+        return None
+
+    def _end_if_restarted(self, robot_id: str, sid: str) -> None:
+        """End the session that a robot was in before its program restarted."""
+        for session in self._sessions:
+            if session.robot.name == robot_id and session.robot.sid != sid:
+                # In the background, so that the robot gets its reply in time.
+                self._sio.start_background_task(
+                    self._end_session, session, f"{robot_id} restarted"
+                )
+
+    def _repeat_ready(self, session: UserSession, member: Member) -> None:
+        """Tell a robot or user again that the session is ready, as it missed that."""
+        self._sio.start_background_task(self._tell_ready, session, member)
 
     async def _end_abandoned(self, robot_id: str, user_id: str) -> None:
         """Let a user whose program crashed straight back in."""
@@ -163,7 +195,8 @@ class UserSessions:
             self._call(session.robot, "connect_peer", user_endpoint),
             self._call(session.user, "connect_peer", robot_endpoint),
         )
-        await self._tell_both(session, "session_ready", session.robot.name)
+        for member in (session.robot, session.user):
+            await self._tell_ready(session, member)
 
     async def _end_session(self, session: UserSession, reason: str) -> None:
         if session.end_reason:
@@ -171,7 +204,10 @@ class UserSessions:
         session.end_reason = reason
         session.setup.cancel()
         await asyncio.wait({session.setup})
-        await self._tell_both(session, "session_end", reason)
+        for member in (session.robot, session.user):
+            await self._tell(
+                member, "session_end", {"session_id": session.id, "reason": reason}
+            )
         if session.player:
             await session.player.stop()
         self._sessions.remove(session)
@@ -191,9 +227,9 @@ class UserSessions:
             timeout=self._timings.setup_timeout,
         )
 
-    async def _tell_both(self, session: UserSession, event: str, data: Any) -> None:
-        for member in (session.robot, session.user):
-            if member.sid:
-                await self._sio.emit(
-                    event, data, to=member.sid, namespace=member.namespace
-                )
+    async def _tell_ready(self, session: UserSession, member: Member) -> None:
+        await self._tell(member, "session_ready", session.robot.name)
+
+    async def _tell(self, member: Member, event: str, data: Any) -> None:
+        if member.sid:
+            await self._sio.emit(event, data, to=member.sid, namespace=member.namespace)

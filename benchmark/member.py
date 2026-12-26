@@ -52,12 +52,12 @@ async def join_session(args: argparse.Namespace, token: str) -> None:
         if args.role == "user":
             await asyncio.to_thread(sys.stdin.readline)  # wait for every robot
             started = time.monotonic()
-            error = await cloud.call(
+            reply = await cloud.call(
                 "start_session", args.robot_id, timeout=START_TIMEOUT
             )
-            if error:
-                sys.exit(f"error: {error}")
-            await joined.wait()
+            if "error" in reply:
+                sys.exit(f"error: {reply['error']}")
+            await asyncio.wait_for(joined.wait(), START_TIMEOUT)
             report({"setup_ms": (time.monotonic() - started) * 1000})
         reason = await member.wait_for_end()
         sys.exit(f"error: the session ended early: {reason}")

@@ -88,13 +88,13 @@ class UserSessions:
 
     async def quit(self, sid: str) -> None:
         """End the session that this connection belongs to, if any."""
-        session, member = self._find(sid)
+        session, member = self._find_session_by_connection(sid)
         if session:
             await self._end_session(session, f"{member.name} disconnected")
 
     async def connection_lost(self, sid: str) -> None:
         """Note that a member is gone. The checks end the session if it stays away."""
-        session, member = self._find(sid)
+        session, member = self._find_session_by_connection(sid)
         if session and not session.setup.done():
             await self._end_session(session, f"{member.name} disconnected")
         elif session:
@@ -109,7 +109,7 @@ class UserSessions:
                 "hears": list(hears),
                 "working": bool(working),
             }:
-                session = self._find_joined(role, name, session_id)
+                session = self._find_session_by_id(role, name, session_id)
             case _:
                 session = None
         if not session:
@@ -133,14 +133,18 @@ class UserSessions:
             if reason := session.checks.failure():
                 await self._end_session(session, reason)
 
-    def _find(self, sid: str) -> tuple[UserSession, Member] | tuple[None, None]:
+    def _find_session_by_connection(
+        self, sid: str
+    ) -> tuple[UserSession, Member] | tuple[None, None]:
         for session in self._sessions:
             for member in (session.robot, session.user):
                 if member.sid == sid:
                     return session, member
         return None, None
 
-    def _find_joined(self, role: str, name: str, session_id: str) -> UserSession | None:
+    def _find_session_by_id(
+        self, role: str, name: str, session_id: str
+    ) -> UserSession | None:
         """Find a session by its ID, but only if this robot or user is part of it."""
         for session in self._sessions:
             if session.id == session_id and session.member(role).name == name:

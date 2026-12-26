@@ -38,7 +38,7 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
             raise StartError(reason)
         return reason
     finally:
-        await member.close("you quit")
+        await member.end_session("you quit")
         await cloud.close()
 
 

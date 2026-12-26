@@ -47,7 +47,7 @@ async def run(robot_id: str, token: str, url: str) -> None:
         await cloud.connect()
         await cloud.wait_until_closed()
     finally:
-        await member.close("the robot stopped")
+        await member.end_session("the robot stopped")
         await cloud.close()
 
 

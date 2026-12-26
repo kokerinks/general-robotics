@@ -37,8 +37,9 @@ class PlayerLauncher:
         self._process.stdin.write(json.dumps(addresses).encode() + b"\n")
         await self._read()
 
-    async def wait_for_exit(self) -> None:
-        await self._process.wait()
+    @property
+    def has_exited(self) -> bool:
+        return self._process.returncode is not None
 
     async def stop(self) -> None:
         self._process.stdin.close()

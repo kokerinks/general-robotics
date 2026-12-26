@@ -1,4 +1,7 @@
-"""Sets up and ends sessions between a user, a robot and a player."""
+"""Sets up and ends sessions between a user, a robot and a player.
+
+A session stays on only while every check in common/session_checks.py passes.
+"""
 
 import asyncio
 import logging
@@ -9,11 +12,12 @@ from typing import Any
 import socketio
 
 from cloud_service.player_launcher import PlayerLauncher
-from common.session_member import RECONNECT_TIMEOUT, SILENCE_TIMEOUT
+from common.session_checks import SessionChecks
 
 SETUP_TIMEOUT = 15.0  # seconds for everyone to connect to each other
 ROBOTS = "/"
 USERS = "/user"
+CHECK_INTERVAL = 1.0
 
 log = logging.getLogger("sessions")
 
@@ -29,7 +33,6 @@ class Member:
     name: str
     namespace: str
     sid: str | None  # its connection to the cloud, or None while that is lost
-    timeout: asyncio.TimerHandle | None = None  # ends the session if it stays lost
 
 
 @dataclass
@@ -40,6 +43,10 @@ class Session:
     player: PlayerLauncher | None = None
     setup: asyncio.Task | None = None
     end_reason: str | None = None
+    checks: SessionChecks | None = None  # once it is set up
+
+    def member(self, role: str) -> Member:
+        return self.robot if role == "robot" else self.user
 
 
 class Sessions:
@@ -71,7 +78,11 @@ class Sessions:
         if session.end_reason:
             raise SessionError(session.end_reason)
         log.info("session started: %s and %s", user_id, robot_id)
-        self._sio.start_background_task(self._end_when_player_exits, session)
+        session.checks = SessionChecks(
+            {"robot": robot_id, "user": user_id},
+            player_has_exited=lambda: session.player.has_exited,
+        )
+        self._sio.start_background_task(self._keep_checking, session)
 
     async def quit(self, sid: str) -> None:
         """End the session that this connection belongs to, if any."""
@@ -80,58 +91,44 @@ class Sessions:
             await self._end_session(session, f"{member.name} disconnected")
 
     async def connection_lost(self, sid: str) -> None:
-        """Give a robot or user some time to reconnect before ending its session."""
+        """Note that a member is gone. The checks end the session if it stays away."""
         session, member = self._find(sid)
-        if not session:
-            return
-        if not session.setup.done():
+        if session and not session.setup.done():
             await self._end_session(session, f"{member.name} disconnected")
-            return
-        member.sid = None
-        member.timeout = asyncio.get_running_loop().call_later(
-            RECONNECT_TIMEOUT,
-            self._sio.start_background_task,
-            self._end_session,
-            session,
-            f"{member.name} lost the cloud and could not reconnect "
-            f"within {RECONNECT_TIMEOUT:g} seconds",
-        )
-        log.info("%s lost the cloud, waiting for it to reconnect", member.name)
+        elif session:
+            member.sid = None
+            log.info("%s lost the cloud, waiting for it to reconnect", member.name)
 
-    async def peer_lost(self, sid: str, peer: object) -> None:
-        """End a session because one member no longer hears from another."""
-        session, member = self._find(sid)
-        if session and peer in ("user", "robot", "player"):
-            reason = (
-                f"{member.name} lost the {peer} and could not reconnect "
-                f"within {SILENCE_TIMEOUT:g} seconds"
-            )
-            await self._end_session(session, reason)
-
-    async def resume_robot(self, robot_id: str, sid: str, session_id: object) -> bool:
-        for session in list(self._sessions):
-            if session.robot.name != robot_id:
+    def heartbeat(self, role: str, name: str, sid: str, data: object) -> bool:
+        """Record who a robot or user can hear. Return whether its session is on."""
+        match data:
+            case {"session_id": str(session_id), "hears": list(hears)}:
+                pass
+            case _:
+                session_id, hears = None, []
+        for session in self._sessions:
+            member = session.member(role)
+            if member.name != name:
                 continue
             if session.id == session_id:
-                return self._resume(session, session.robot, sid)
-            if session.robot.sid != sid:
-                await self._end_session(session, f"{robot_id} restarted")
+                if member.sid != sid:
+                    member.sid = sid
+                    log.info("%s is back in its session", name)
+                if session.checks:
+                    session.checks.record(role, hears)
+                return True
+            if role == "robot" and member.sid != sid:
+                # In the background, so that the robot gets its reply in time.
+                self._sio.start_background_task(
+                    self._end_session, session, f"{name} restarted"
+                )
         return False
 
-    async def resume_user(self, user_id: str, sid: str, session_id: object) -> bool:
-        for session in self._sessions:
-            if session.user.name == user_id and session.id == session_id:
-                return self._resume(session, session.user, sid)
-        return False
-
-    def _resume(self, session: Session, member: Member, sid: str) -> bool:
-        if session.end_reason:
-            return False
-        if member.timeout:
-            member.timeout.cancel()
-        member.sid = sid
-        log.info("%s is back in its session", member.name)
-        return True
+    async def _keep_checking(self, session: Session) -> None:
+        while not session.end_reason:
+            await asyncio.sleep(CHECK_INTERVAL)
+            if reason := session.checks.failure():
+                await self._end_session(session, reason)
 
     def _find(self, sid: str) -> tuple[Session, Member] | tuple[None, None]:
         for session in self._sessions:
@@ -146,10 +143,6 @@ class Sessions:
             if (session.robot.name, session.user.name) == (robot_id, user_id):
                 if session.user.sid is None:
                     await self._end_session(session, f"{user_id} started a new session")
-
-    async def _end_when_player_exits(self, session: Session) -> None:
-        await session.player.wait_for_exit()
-        await self._end_session(session, "the player stopped unexpectedly")
 
     async def _set_up(self, session: Session) -> None:
         session.player = await PlayerLauncher.start(session.robot.name)
@@ -176,9 +169,6 @@ class Sessions:
         session.end_reason = reason
         session.setup.cancel()
         await asyncio.wait({session.setup})
-        for member in (session.robot, session.user):
-            if member.timeout:
-                member.timeout.cancel()
         await self._tell_both(session, "session_end", reason)
         if session.player:
             await session.player.stop()

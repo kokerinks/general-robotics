@@ -74,23 +74,12 @@ async def connect_robot(sid: str, environ: dict, auth: dict | None) -> None:
 
 
 @sio.on("heartbeat", namespace=ROBOTS)
-async def robot_heartbeat(sid: str) -> None:
+async def robot_heartbeat(sid: str, data: object = None) -> bool:
+    """Return whether the session that the robot thinks it is in is still on."""
     if robot_id := robot_ids.get(sid):
         registry.heartbeat(robot_id, sid)
-
-
-@sio.on("resume_session", namespace=ROBOTS)
-async def resume_robot_session(sid: str, session_id: object = None) -> bool:
-    """Put a reconnected robot back in its session. Return False if it is over."""
-    robot_id = robot_ids.get(sid)
-    return bool(robot_id) and await sessions.resume_robot(robot_id, sid, session_id)
-
-
-@sio.on("peer_lost", namespace=ROBOTS)
-@sio.on("peer_lost", namespace=USERS)
-async def peer_lost(sid: str, peer: object = None) -> None:
-    # In the background, because ending a session can take a few seconds.
-    sio.start_background_task(sessions.peer_lost, sid, peer)
+        return sessions.heartbeat("robot", robot_id, sid, data)
+    return False
 
 
 @sio.on("disconnect", namespace=ROBOTS)
@@ -114,15 +103,10 @@ async def connect_user(sid: str, environ: dict, auth: dict | None) -> None:
 
 
 @sio.on("heartbeat", namespace=USERS)
-async def user_heartbeat(sid: str) -> None:
-    """Socket.IO replies by itself, which tells the user we are still here."""
-
-
-@sio.on("resume_session", namespace=USERS)
-async def resume_user_session(sid: str, session_id: object = None) -> bool:
-    """Put a reconnected user back in their session. Return False if it is over."""
-    user_id = user_ids.get(sid)
-    return bool(user_id) and await sessions.resume_user(user_id, sid, session_id)
+async def user_heartbeat(sid: str, data: object = None) -> bool:
+    if user_id := user_ids.get(sid):
+        return sessions.heartbeat("user", user_id, sid, data)
+    return False
 
 
 @sio.on("start_session", namespace=USERS)

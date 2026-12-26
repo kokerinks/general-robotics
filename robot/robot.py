@@ -10,7 +10,14 @@ import uuid
 import socketio
 
 from common.cloud_connection import CloudConnection
+from common.pubsub import PubSub
 from common.session_member import SessionMember
+from robot.simulated_robot import SimulatedRobot
+
+SENSOR_INTERVAL = 1.0  # seconds between readings
+COMMANDS = ("forward", "backward", "stop")
+
+log = logging.getLogger("robot")
 
 
 async def run(robot_id: str, token: str, url: str) -> None:
@@ -21,12 +28,46 @@ async def run(robot_id: str, token: str, url: str) -> None:
         "instance_id": uuid.uuid4().hex,  # tells a restart from a reconnect
     }
     cloud = CloudConnection(url, auth)
-    SessionMember(cloud)
+    robot = SimulatedRobot()
+    SessionMember(cloud, "robot", lambda pubsub: work(robot, pubsub))
     try:
         await cloud.connect()
         await cloud.wait()
     finally:
         await cloud.close()
+
+
+async def work(robot: SimulatedRobot, pubsub: PubSub) -> None:
+    """Send readings and follow commands until the session ends."""
+    try:
+        await pubsub.publish_status("ready")
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(send_readings(robot, pubsub))
+            tasks.create_task(follow_commands(robot, pubsub))
+    finally:
+        robot.stop()
+
+
+async def send_readings(robot: SimulatedRobot, pubsub: PubSub) -> None:
+    while True:
+        await pubsub.publish("sensor", {"state": robot.distance})
+        await asyncio.sleep(SENSOR_INTERVAL)
+        robot.advance(SENSOR_INTERVAL)
+
+
+async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
+    while True:
+        topic, message = await pubsub.receive()
+        if topic != "command":
+            continue
+        command = message["command"]
+        if command in COMMANDS:
+            getattr(robot, command)()
+            status = robot.movement
+        else:
+            status = f"unknown command: {command}"
+        log.info(status)
+        await pubsub.publish_status(status)
 
 
 def main() -> None:

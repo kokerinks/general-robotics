@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 import pytest
@@ -8,6 +9,7 @@ from cloud_service import server, sessions
 from cloud_service.registry import RobotRegistry
 from cloud_service.sessions import Sessions
 from robot import robot
+from user import session
 from user.session import RefusedError, connect_to_robot
 
 
@@ -62,6 +64,7 @@ def run_cloud(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "robot_ids", {})
     monkeypatch.setattr(server, "user_ids", {})
     monkeypatch.setattr(server, "sessions", Sessions(server.sio))
+    monkeypatch.setattr(session, "read_input", asyncio.StreamReader)  # no typing
 
     @asynccontextmanager
     async def cloud():
@@ -151,3 +154,39 @@ def test_failed_setup_leaves_nothing_behind(run_cloud, monkeypatch):
         await cloud.start_session("r1")
 
     run_cloud(check)
+
+
+def test_readings_and_commands_flow_between_everyone(
+    run_cloud, monkeypatch, caplog, capfd
+):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(robot, "SENSOR_INTERVAL", 0.02)
+    monkeypatch.setattr("robot.simulated_robot.SPEED", 100.0)
+    typed = []
+
+    def read_input() -> asyncio.StreamReader:
+        typed.append(asyncio.StreamReader())
+        return typed[0]
+
+    monkeypatch.setattr(session, "read_input", read_input)
+
+    async def received(message: str) -> None:
+        await until(lambda: message in caplog.text)
+
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        user = await cloud.start_session("r1")
+        await received('processed {"state": 25.5, "status": "normal"}')
+        await received('status    {"from": "alice", "status": "ready"}')
+
+        typed[0].feed_data(b"fly\nforward\n")
+        await received('{"from": "r1", "status": "unknown command: fly"}')
+        await received('command   {"command": "forward"}')
+        await received('{"from": "r1", "status": "moving forward"}')
+        await received('processed {"state": 0.0, "status": "too close"}')
+        await stop(user)
+
+    run_cloud(check)
+    player_output = capfd.readouterr().err
+    assert 'player r1: status    {"from": "alice", "status": "ready"}' in player_output
+    assert 'player r1: sensor    {"state": 25.5}' in player_output

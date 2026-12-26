@@ -66,7 +66,11 @@ class Sessions:
 
     async def _set_up(self, session: Session) -> None:
         session.player = await PlayerLauncher.start(session.robot_id)
-        details = {"robot_id": session.robot_id, "player": session.player.address}
+        details = {
+            "robot_id": session.robot_id,
+            "user_id": session.user_id,
+            "player": session.player.address,
+        }
         robot_address, user_address = await asyncio.gather(
             self._call_robot(session, "open_pubsub", details),
             self._call_user(session, "open_pubsub", details),

@@ -23,9 +23,9 @@ def setup():
 def test_passes_while_every_link_is_heard(setup):
     for _ in range(5):
         setup.now += 9
-        setup.checks.record("robot", ["user"])
-        setup.checks.record("user", ["robot", "player"])
-        assert setup.checks.failure() is None
+        setup.checks.record_heard_peers("robot", ["user"])
+        setup.checks.record_heard_peers("user", ["robot", "player"])
+        assert setup.checks.find_failure_reason() is None
 
 
 @pytest.mark.parametrize(
@@ -41,23 +41,23 @@ def test_passes_while_every_link_is_heard(setup):
 def test_fails_when_one_link_is_silent(setup, robot_hears, user_hears, reason):
     setup.now = 10
     if robot_hears is not None:
-        setup.checks.record("robot", robot_hears)
+        setup.checks.record_heard_peers("robot", robot_hears)
     if user_hears is not None:
-        setup.checks.record("user", user_hears)
-    assert setup.checks.failure() == (
+        setup.checks.record_heard_peers("user", user_hears)
+    assert setup.checks.find_failure_reason() == (
         f"{reason} and could not reconnect within 10 seconds"
     )
 
 
 def test_fails_at_once_when_the_player_exits(setup):
     setup.player_has_exited = True
-    assert setup.checks.failure() == "the player stopped unexpectedly"
+    assert setup.checks.find_failure_reason() == "the player stopped unexpectedly"
 
 
 def test_ignores_peers_it_does_not_expect(setup):
-    setup.checks.record("robot", ["player", "stranger", 5, None])
+    setup.checks.record_heard_peers("robot", ["player", "stranger", 5, None])
     setup.now = 10
-    assert setup.checks.failure().startswith("r1 lost the")
+    assert setup.checks.find_failure_reason().startswith("r1 lost the")
 
 
 def test_heard_peers():

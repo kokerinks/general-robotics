@@ -123,7 +123,7 @@ async def robot_heartbeat(sid: str, data: object = None) -> bool:
     """Return whether the session that the robot thinks it is in is still on."""
     if robot_id := robot_ids.get(sid):
         registry.heartbeat(robot_id, sid)
-        return sessions.heartbeat("robot", robot_id, sid, data)
+        return sessions.handle_heartbeat("robot", robot_id, sid, data)
     return False
 
 
@@ -151,7 +151,7 @@ async def connect_user(sid: str, environ: dict, auth: dict | None) -> None:
 @sio.on("heartbeat", namespace=USERS)
 async def user_heartbeat(sid: str, data: object = None) -> bool:
     if user_id := user_ids.get(sid):
-        return sessions.heartbeat("user", user_id, sid, data)
+        return sessions.handle_heartbeat("user", user_id, sid, data)
     return False
 
 
@@ -182,9 +182,9 @@ async def disconnect_user(sid: str, reason: str) -> None:
 
 async def leave_session(sid: str, reason: str) -> None:
     if reason == sio.reason.CLIENT_DISCONNECT:
-        await sessions.quit(sid)
+        await sessions.handle_member_quit(sid)
     else:
-        await sessions.connection_lost(sid)
+        await sessions.handle_member_connection_lost(sid)
 
 
 async def list_robots(request: web.Request) -> web.Response:

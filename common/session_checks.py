@@ -37,13 +37,13 @@ class SessionChecks:
             for peer in ["cloud", *peers]
         }
 
-    def record(self, role: str, heard: Iterable[object]) -> None:
+    def record_heard_peers(self, role: str, heard: Iterable[object]) -> None:
         """Note a heartbeat from a robot or user, and the peers it says it heard."""
         for peer in ["cloud", *heard]:
             if (role, peer) in self._last_heard:
                 self._last_heard[role, peer] = self._clock()
 
-    def failure(self) -> str | None:
+    def find_failure_reason(self) -> str | None:
         """Return why the session must end, or None if every check passes."""
         if self._player_has_exited():
             return "the player stopped unexpectedly"

@@ -43,7 +43,7 @@ class Cloud:
 
 def is_ready() -> bool:
     active = server.sessions._sessions
-    return bool(active) and active[0].setup.done()
+    return bool(active) and active[0].is_set_up
 
 
 async def until(condition) -> None:

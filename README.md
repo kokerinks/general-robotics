@@ -4,6 +4,7 @@
 
 ```
 .
+├── benchmark/       # Latency benchmark
 ├── cloud_service/   # Cloud server and player
 ├── common/          # Code shared by the programs
 ├── robot/           # Robot simulator
@@ -59,6 +60,28 @@ This relies on the cloud, because it hands out the keys.
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 ```
+
+## Benchmark
+
+```bash
+.venv/bin/python -m benchmark.latency
+```
+
+It takes about 40 seconds, and measures the time from just before a message is sent until the receiver has read and printed it. It runs the real cloud and players, with encryption on, and a process for each robot and user.
+
+Results in ms on an Apple M4 Pro with Python 3.14, sending 100 messages per second on each route:
+
+| Route | 1 session: p50 | p99 | 10 sessions: p50 | p99 |
+|---|---|---|---|---|
+| User → robot | 0.93 | 2.66 | 0.93 | 4.41 |
+| Robot → user | 0.94 | 2.40 | 1.07 | 4.37 |
+| Robot → player → user | 1.68 | 3.85 | 1.79 | 5.44 |
+
+The slowest message took 22 ms. Starting 10 sessions at once took 165 ms.
+
+Everything runs on one computer, so this leaves out network delay.
+
+In a separate load test on the same laptop, one cloud server comfortably supported about 600 sessions, each robot sending one reading per second. Each session uses 4 open files, so run `ulimit -n 4096` before starting the cloud to go beyond about 60 sessions on macOS.
 
 ## Assumptions
 

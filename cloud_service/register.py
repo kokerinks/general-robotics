@@ -1,15 +1,18 @@
 """Admin tool: registers a user or robot and prints its token once."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 
 
 def main() -> None:
+    load_dotenv(Path(__file__).with_name(".env"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, default=DEFAULT_PATH)
     commands = parser.add_subparsers(dest="command", required=True)
     user = commands.add_parser("user", help="register a user")
     user.add_argument("user_id")
@@ -18,7 +21,7 @@ def main() -> None:
     robot.add_argument("--owner", required=True, help="user who can see this robot")
     args = parser.parse_args()
 
-    credentials = Credentials(args.database)
+    credentials = Credentials(Path(os.environ.get("CLOUD_DATABASE", DEFAULT_PATH)))
     try:
         if args.command == "user":
             token = credentials.add_user(args.user_id)

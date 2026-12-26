@@ -8,8 +8,10 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import socketio
+from dotenv import load_dotenv
 from prompt_toolkit.patch_stdout import patch_stdout
 
 from user.client import RefusedError, connect_to_robot
@@ -52,8 +54,8 @@ def connect(url: str, token: str, robot_id: str) -> None:
 
 
 def main() -> None:
+    load_dotenv(Path(__file__).with_name(".env"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="https://127.0.0.1:8080")
     commands = parser.add_subparsers(dest="command", required=True)
     list_command = commands.add_parser("list", help="list your connected robots")
     list_command.add_argument(
@@ -62,17 +64,18 @@ def main() -> None:
     connect_command = commands.add_parser("connect", help="connect to a robot")
     connect_command.add_argument("robot_id")
     args = parser.parse_args()
-    if not args.url.startswith("https://"):
-        parser.error("--url must start with https://, so the token is encrypted")
     token = os.environ.get("USER_TOKEN")
     if not token:
-        sys.exit("error: set USER_TOKEN to your token")
+        sys.exit("error: set USER_TOKEN in user/.env")
+    url = os.environ.get("CLOUD_URL", "https://127.0.0.1:8080")
+    if not url.startswith("https://"):
+        sys.exit("error: CLOUD_URL must start with https://, to encrypt the token")
 
     try:
         if args.command == "list":
-            list_robots(args.url, token, args.all)
+            list_robots(url, token, args.all)
         else:
-            connect(args.url, token, args.robot_id)
+            connect(url, token, args.robot_id)
     except urllib.error.HTTPError as error:
         if error.code == 401:
             sys.exit("error: the cloud rejected your token")

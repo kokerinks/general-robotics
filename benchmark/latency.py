@@ -52,8 +52,13 @@ class Benchmark:
         database = self._folder / "cloud.db"
         credentials = Credentials(database)
         self._start(
-            ["cloud_service.server", "--port", self._port, "--database", database]
-            + ["--cert", self._cert, "--key", self._key]
+            ["cloud_service.server"],
+            {
+                "CLOUD_PORT": str(self._port),
+                "CLOUD_DATABASE": str(database),
+                "CLOUD_CERT": str(self._cert),
+                "CLOUD_KEY": str(self._key),
+            },
         )
         robots, users = [], []
         for number in range(sessions):
@@ -101,7 +106,7 @@ class Benchmark:
         process = subprocess.Popen(
             [sys.executable, "-m", *map(str, module)],
             cwd=ROOT,
-            env={**os.environ, **(environment or {})},
+            env={**os.environ, "PYTHON_DOTENV_DISABLED": "1", **(environment or {})},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=self._log,

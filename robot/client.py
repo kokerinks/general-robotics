@@ -6,8 +6,10 @@ import logging
 import os
 import sys
 import uuid
+from pathlib import Path
 
 import socketio
+from dotenv import load_dotenv
 
 from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
@@ -95,19 +97,19 @@ async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("robot_id")
-    parser.add_argument("--url", default="https://127.0.0.1:8080")
-    args = parser.parse_args()
-    if not args.url.startswith("https://"):
-        parser.error("--url must start with https://, so the token is encrypted")
+    load_dotenv(Path(__file__).with_name(".env"))
+    argparse.ArgumentParser(description=__doc__).parse_args()  # takes no options
+    robot_id = os.environ.get("ROBOT_ID")
     token = os.environ.get("ROBOT_TOKEN")
-    if not token:
-        sys.exit("error: set ROBOT_TOKEN to this robot's token")
+    if not robot_id or not token:
+        sys.exit("error: set ROBOT_ID and ROBOT_TOKEN in robot/.env")
+    url = os.environ.get("CLOUD_URL", "https://127.0.0.1:8080")
+    if not url.startswith("https://"):
+        sys.exit("error: CLOUD_URL must start with https://, to encrypt the token")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 
     try:
-        asyncio.run(run(args.robot_id, token, args.url))
+        asyncio.run(run(robot_id, token, url))
         sys.exit("error: stopped by the cloud; is another copy of this robot running?")
     except KeyboardInterrupt:
         pass

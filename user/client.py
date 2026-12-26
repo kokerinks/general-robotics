@@ -33,7 +33,7 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
         if "error" in reply:
             raise StartError(reply["error"])
         await member.join_session(reply["session_id"])
-        reason = await cloud.wait_for(member.wait_for_end())
+        reason = await cloud.wait_unless_heartbeats_crash(member.wait_for_end())
         if not member.was_ready:
             raise StartError(reason)
         return reason

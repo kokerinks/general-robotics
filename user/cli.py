@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 
 import socketio
+from prompt_toolkit.patch_stdout import patch_stdout
 
 from user.client import RefusedError, connect_to_robot
 
@@ -36,9 +37,12 @@ def list_robots(url: str, token: str, show_all: bool) -> None:
 
 
 def connect(url: str, token: str, robot_id: str) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
     try:
-        asyncio.run(connect_to_robot(url, token, robot_id))
+        with patch_stdout():  # print messages above the line being typed
+            logging.basicConfig(
+                level=logging.INFO, format="%(asctime)s %(name)s: %(message)s"
+            )
+            asyncio.run(connect_to_robot(url, token, robot_id))
     except KeyboardInterrupt:
         pass
     except RefusedError as error:

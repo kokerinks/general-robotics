@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 from aiohttp import web
@@ -19,6 +20,7 @@ class Cloud:
     def __init__(self, url: str) -> None:
         self.url = url
         self.tasks: list[asyncio.Task] = []
+        self.typed: asyncio.Queue[str] = asyncio.Queue()  # commands for the user
         for user_id in ("alice", "bob"):
             setattr(self, user_id, server.credentials.add_user(user_id))
 
@@ -64,7 +66,6 @@ def run_cloud(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "robot_ids", {})
     monkeypatch.setattr(server, "user_ids", {})
     monkeypatch.setattr(server, "sessions", Sessions(server.sio))
-    monkeypatch.setattr(user_client, "read_input", asyncio.StreamReader)  # no typing
 
     @asynccontextmanager
     async def cloud():
@@ -73,6 +74,8 @@ def run_cloud(monkeypatch, tmp_path):
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", 0).start()
         running = Cloud(f"http://127.0.0.1:{runner.addresses[0][1]}")
+        prompt = SimpleNamespace(prompt_async=lambda **_: running.typed.get())
+        monkeypatch.setattr(user_client, "PromptSession", lambda text: prompt)
         try:
             yield running
         finally:
@@ -180,13 +183,6 @@ def test_readings_and_commands_flow_between_everyone(
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.02)
     monkeypatch.setattr("robot.simulated_robot.SPEED", 100.0)
-    typed = []
-
-    def read_input() -> asyncio.StreamReader:
-        typed.append(asyncio.StreamReader())
-        return typed[0]
-
-    monkeypatch.setattr(user_client, "read_input", read_input)
 
     async def received(message: str) -> None:
         await until(lambda: message in caplog.text)
@@ -197,7 +193,8 @@ def test_readings_and_commands_flow_between_everyone(
         await received('processed {"state": 25.5, "status": "normal"}')
         await received('status    {"from": "alice", "status": "ready"}')
 
-        typed[0].feed_data(b"fly\nforward\n")
+        cloud.typed.put_nowait("fly")
+        cloud.typed.put_nowait("forward")
         await received('{"from": "r1", "status": "unknown command: fly"}')
         await received('command   {"command": "forward"}')
         await received('{"from": "r1", "status": "moving forward"}')
@@ -216,19 +213,11 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(robot_client, "USER_TIMEOUT", 0.4)
     monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)
-    typed = []
-
-    def read_input() -> asyncio.StreamReader:
-        typed.append(asyncio.StreamReader())
-        return typed[0]
-
-    monkeypatch.setattr(user_client, "read_input", read_input)
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         await cloud.start_session("r1")
-        await until(lambda: typed)
-        typed[0].feed_data(b"forward\n")
+        cloud.typed.put_nowait("forward")
         await until(lambda: "moving forward" in caplog.text)
         await asyncio.sleep(1)
         assert "lost the user" not in caplog.text
@@ -238,7 +227,7 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
         assert is_ready()  # the session goes on
 
         caplog.clear()
-        typed[0].feed_data(b"forward\n")
+        cloud.typed.put_nowait("forward")
         await until(lambda: '"status": "moving forward"' in caplog.text)
 
     run_cloud(check)

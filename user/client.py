@@ -1,9 +1,9 @@
 """Connects a user to a robot and sends typed commands until the session ends."""
 
 import asyncio
-import os
-import sys
-import threading
+import signal
+
+from prompt_toolkit import PromptSession
 
 from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
@@ -39,8 +39,15 @@ async def work(pubsub: PubSub) -> None:
 
 
 async def send_commands(pubsub: PubSub) -> None:
-    async for line in read_input():
-        if command := line.decode(errors="replace").strip():
+    prompt = PromptSession("> ")
+    while True:
+        try:
+            command = (await prompt.prompt_async(handle_sigint=False)).strip()
+        except (KeyboardInterrupt, EOFError):
+            # The prompt catches Ctrl-C and Ctrl-D, so pass them on to end the program.
+            signal.raise_signal(signal.SIGINT)
+            return
+        if command:
             await pubsub.publish("command", {"command": command})
 
 
@@ -54,18 +61,3 @@ async def repeat_status(pubsub: PubSub) -> None:
     while True:
         await asyncio.sleep(STATUS_INTERVAL)
         await pubsub.publish_status("ready", repeat=True)
-
-
-def read_input() -> asyncio.StreamReader:
-    """Return a reader for the terminal that does not block the event loop."""
-    loop = asyncio.get_running_loop()
-    reader = asyncio.StreamReader()
-
-    def forward_input() -> None:
-        while data := os.read(sys.stdin.fileno(), 1024):
-            loop.call_soon_threadsafe(reader.feed_data, data)
-        loop.call_soon_threadsafe(reader.feed_eof)
-
-    # A daemon thread, so that waiting for input cannot keep the program running.
-    threading.Thread(target=forward_input, daemon=True).start()
-    return reader

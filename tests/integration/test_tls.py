@@ -11,7 +11,7 @@ import pytest
 
 from cloud_service.credentials import Credentials
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 
 
 def make_certificate(folder: Path) -> tuple[Path, Path]:

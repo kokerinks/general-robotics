@@ -14,14 +14,14 @@ from pathlib import Path
 import pytest
 from helpers import Cloud, until
 
-from cloud_service import server, sessions
+from cloud_service import server, user_sessions
 from cloud_service.credentials import Credentials
 from common import cloud_connection, session_checks, session_member
 from common.pubsub import PubSub
 from robot import client as robot_client
 from user import client as user_client
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 CRASH = signal.SIGKILL
 FREEZE = signal.SIGSTOP
 
@@ -46,7 +46,7 @@ class Programs:
     def start(self, name: str) -> None:
         with open(self._folder / name, "w") as output:
             self._processes[name] = subprocess.Popen(
-                [sys.executable, "-m", "tests.programs", name]
+                [sys.executable, "-m", "tests.integration.programs", name]
                 + [str(argument) for argument in self._arguments[name]],
                 cwd=ROOT,
                 stdin=subprocess.PIPE,
@@ -198,7 +198,7 @@ class Relay:
 def links(monkeypatch):
     """Relays for the direct links, by (sender, receiver)."""
     relays: dict[tuple[str, str], Relay] = {}
-    connect, connect_player = PubSub.connect, sessions.PlayerLauncher.connect
+    connect, connect_player = PubSub.connect, user_sessions.PlayerLauncher.connect
 
     def relay(sender: str, receiver: str, endpoint: dict) -> dict:
         relays[sender, receiver] = Relay(endpoint["address"])
@@ -217,11 +217,11 @@ def links(monkeypatch):
 
     monkeypatch.setattr(PubSub, "connect", connect_through_relay)
     monkeypatch.setattr(
-        sessions.PlayerLauncher, "connect", connect_player_through_relays
+        user_sessions.PlayerLauncher, "connect", connect_player_through_relays
     )
     for module in (session_member, session_checks):
         monkeypatch.setattr(module, "SESSION_TIMEOUT", 1.0)
-    monkeypatch.setattr(sessions, "CHECK_INTERVAL", 0.1)
+    monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
     monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.2)
     monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.1)
     monkeypatch.setattr(robot_client, "USER_TIMEOUT", 0.5)

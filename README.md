@@ -9,7 +9,7 @@
 ├── common/          # Code shared by the programs
 ├── robot/           # Robot simulator
 ├── user/            # User client
-├── tests/
+├── tests/           # unit/ tests one part, integration/ runs the programs together
 └── README.md
 ```
 
@@ -58,7 +58,8 @@ This relies on the cloud, because it hands out the keys.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest
+.venv/bin/python -m pytest              # everything
+.venv/bin/python -m pytest tests/unit   # quick checks only
 ```
 
 ## Benchmark

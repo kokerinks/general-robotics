@@ -7,7 +7,7 @@ from socketio.exceptions import ConnectionRefusedError
 
 from cloud_service import server
 from cloud_service.credentials import Credentials
-from cloud_service.registry import RobotRegistry
+from cloud_service.robot_registry import RobotRegistry
 
 
 @pytest.fixture

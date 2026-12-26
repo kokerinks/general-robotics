@@ -13,6 +13,7 @@ class Cloud:
         self.url = url
         self.tasks: list[asyncio.Task] = []
         self.connections: dict[str, CloudConnection] = {}  # newest per namespace
+        self.replies: list[str] = []  # events that the cloud has replied to
         self.typed: asyncio.Queue[str] = asyncio.Queue()  # commands for the user
         for user_id in ("alice", "bob"):
             setattr(self, user_id, server.credentials.add_user(user_id))
@@ -27,9 +28,12 @@ class Cloud:
         return self._start(connect_to_robot(self.url, token, robot_id))
 
     async def start_session(self, robot_id: str) -> asyncio.Task:
+        self.replies.clear()
         user = self.connect(self.alice, robot_id)
         await until(lambda: user.done() or is_ready())
         assert not user.done(), user.exception()
+        # Tests may cut the connection next, so let the user get the reply first.
+        await until(lambda: "start_session" in self.replies)
         return user
 
     def _start(self, coroutine) -> asyncio.Task:

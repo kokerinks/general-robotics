@@ -7,8 +7,8 @@ from aiohttp import web
 from helpers import Cloud, stop, until
 
 from cloud_service import server
-from cloud_service.registry import RobotRegistry
-from cloud_service.sessions import Sessions
+from cloud_service.robot_registry import RobotRegistry
+from cloud_service.user_sessions import UserSessions
 from common.cloud_connection import CloudConnection
 from robot import client as robot_client
 from user import client as user_client
@@ -19,7 +19,7 @@ def run_cloud(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "registry", RobotRegistry())
     monkeypatch.setattr(server, "robot_ids", {})
     monkeypatch.setattr(server, "user_ids", {})
-    monkeypatch.setattr(server, "sessions", Sessions(server.sio))
+    monkeypatch.setattr(server, "sessions", UserSessions(server.sio))
 
     @asynccontextmanager
     async def cloud():
@@ -33,6 +33,14 @@ def run_cloud(monkeypatch, tmp_path):
 
         def create_connection(*args, namespace: str = "/") -> CloudConnection:
             connection = CloudConnection(*args, namespace=namespace)
+            call = connection.call
+
+            async def recorded_call(event: str, *args, **kwargs) -> object:
+                reply = await call(event, *args, **kwargs)
+                running.replies.append(event)
+                return reply
+
+            connection.call = recorded_call
             running.connections[namespace] = connection
             return connection
 

@@ -36,7 +36,7 @@ class Member:
 
 
 @dataclass
-class Session:
+class UserSession:
     robot: Member
     user: Member
     id: str = field(default_factory=secrets.token_hex)
@@ -49,10 +49,10 @@ class Session:
         return self.robot if role == "robot" else self.user
 
 
-class Sessions:
+class UserSessions:
     def __init__(self, sio: socketio.AsyncServer) -> None:
         self._sio = sio
-        self._sessions: list[Session] = []
+        self._sessions: list[UserSession] = []
 
     async def start(
         self, robot_id: str, robot_sid: str, user_id: str, user_sid: str
@@ -63,7 +63,7 @@ class Sessions:
                 raise SessionError(f"{robot_id} is already in use")
             if other.user.sid == user_sid:
                 raise SessionError("each session needs its own connection")
-        session = Session(
+        session = UserSession(
             robot=Member(robot_id, ROBOTS, robot_sid),
             user=Member(user_id, USERS, user_sid),
         )
@@ -124,13 +124,13 @@ class Sessions:
                 )
         return False
 
-    async def _keep_checking(self, session: Session) -> None:
+    async def _keep_checking(self, session: UserSession) -> None:
         while not session.end_reason:
             await asyncio.sleep(CHECK_INTERVAL)
             if reason := session.checks.failure():
                 await self._end_session(session, reason)
 
-    def _find(self, sid: str) -> tuple[Session, Member] | tuple[None, None]:
+    def _find(self, sid: str) -> tuple[UserSession, Member] | tuple[None, None]:
         for session in self._sessions:
             for member in (session.robot, session.user):
                 if member.sid == sid:
@@ -144,7 +144,7 @@ class Sessions:
                 if session.user.sid is None:
                     await self._end_session(session, f"{user_id} started a new session")
 
-    async def _set_up(self, session: Session) -> None:
+    async def _set_up(self, session: UserSession) -> None:
         session.player = await PlayerLauncher.start(session.robot.name)
         details = {
             "session_id": session.id,
@@ -163,7 +163,7 @@ class Sessions:
         )
         await self._tell_both(session, "session_ready", session.robot.name)
 
-    async def _end_session(self, session: Session, reason: str) -> None:
+    async def _end_session(self, session: UserSession, reason: str) -> None:
         if session.end_reason:
             return
         session.end_reason = reason
@@ -189,7 +189,7 @@ class Sessions:
             timeout=SETUP_TIMEOUT,
         )
 
-    async def _tell_both(self, session: Session, event: str, data: Any) -> None:
+    async def _tell_both(self, session: UserSession, event: str, data: Any) -> None:
         for member in (session.robot, session.user):
             if member.sid:
                 await self._sio.emit(

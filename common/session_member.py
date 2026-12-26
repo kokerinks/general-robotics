@@ -29,6 +29,7 @@ class SessionMember:
         self._timeout: asyncio.TimerHandle | None = None
         self._giving_up: asyncio.Task | None = None
         self._ended = asyncio.Event()
+        self.was_ready = False  # whether the last session got as far as being ready
         self._end_reason = ""
         cloud.on("open_pubsub", self._open_pubsub)
         cloud.on("connect_peer", self._connect_peer)
@@ -65,7 +66,9 @@ class SessionMember:
             await asyncio.wait({working})
         if pubsub:
             await pubsub.close()
-        log.info("session ended: %s", reason)
+        self.was_ready = working is not None
+        outcome = "session ended" if self.was_ready else "session could not start"
+        log.info("%s: %s", outcome, reason)
         self._end_reason = reason
         self._ended.set()
 
@@ -122,7 +125,7 @@ class SessionMember:
         if still_on:
             self._restart_timeout()
         else:
-            await self.close("it ended while we were disconnected")
+            await self.close("the session ended while we were disconnected")
 
     def _restart_timeout(self) -> None:
         """End our side if the cloud does not confirm the session again in time."""

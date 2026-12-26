@@ -15,8 +15,8 @@ START_TIMEOUT = 10.0  # seconds for the cloud to accept or refuse a session
 log = logging.getLogger("user")
 
 
-class RefusedError(Exception):
-    """The cloud refused to start a session."""
+class StartError(Exception):
+    """A session was refused, or could not be set up."""
 
 
 async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
@@ -31,9 +31,12 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
         await cloud.connect()
         reply = await cloud.call("start_session", robot_id, timeout=START_TIMEOUT)
         if "error" in reply:
-            raise RefusedError(reply["error"])
+            raise StartError(reply["error"])
         await member.join_session(reply["session_id"])
-        return await cloud.wait_for(member.wait_for_end())
+        reason = await cloud.wait_for(member.wait_for_end())
+        if not member.was_ready:
+            raise StartError(reason)
+        return reason
     finally:
         await member.close("you quit")
         await cloud.close()

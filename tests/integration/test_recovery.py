@@ -9,7 +9,7 @@ from helpers import Cloud, stop, until
 
 from cloud_service import server, user_sessions
 from robot import client as robot_client
-from user.client import RefusedError
+from user.client import StartError
 
 ROBOTS = user_sessions.ROBOTS
 USERS = user_sessions.USERS
@@ -94,7 +94,8 @@ def test_user_that_drops_during_setup_is_told(run_cloud, monkeypatch):
             user = cloud.connect(cloud.alice, "r1")
             await until(lambda: cloud.user_member and cloud.user_member._session_id)
             await drop(cloud, USERS)
-            assert await user == "it ended while we were disconnected"
+            with pytest.raises(StartError, match="ended while we were disconnected"):
+                await user
         await cloud.start_session("r1")
 
     run_cloud(check)
@@ -128,7 +129,7 @@ def test_returning_after_the_session_ended_closes_it(run_cloud):
         await drop(cloud, USERS)
         await until(lambda: session.user.sid is None)
         session.checks._session_timeout = 0
-        assert await user == "it ended while we were disconnected"
+        assert await user == "the session ended while we were disconnected"
 
     run_cloud(check)
 
@@ -141,7 +142,7 @@ def test_crashed_user_can_connect_again_straight_away(run_cloud):
         await drop(cloud, USERS, reconnect=False)
         await until(lambda: old.user.sid is None)
 
-        with pytest.raises(RefusedError, match="robot not found"):
+        with pytest.raises(StartError, match="robot not found"):
             await cloud.connect(cloud.bob, "r1")
         cloud.connect(cloud.alice, "r1")
         await until(lambda: old not in server.sessions._sessions)
@@ -200,8 +201,8 @@ def test_player_that_dies_at_startup_is_reported(run_cloud, monkeypatch):
         with monkeypatch.context() as patch:
             # "true" ignores its arguments and exits without printing an address.
             patch.setattr("cloud_service.player_launcher.sys.executable", TRUE)
-            ended = await cloud.connect(cloud.alice, "r1")
-        assert ended == "the session could not be set up"
+            with pytest.raises(StartError, match="the session could not be set up"):
+                await cloud.connect(cloud.alice, "r1")
         await until(lambda: not server.sessions._sessions)
 
     run_cloud(check)
@@ -217,8 +218,8 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
             shorter = replace(server.timings, setup_timeout=1)
             patch.setattr(server.sessions, "_timings", shorter)
             patch.setattr(user_sessions.PlayerLauncher, "connect", never_connect)
-            ended = await cloud.connect(cloud.alice, "r1")
-        assert ended == "setting up the session took too long"
+            with pytest.raises(StartError, match="took too long"):
+                await cloud.connect(cloud.alice, "r1")
         await until(lambda: not server.sessions._sessions)
         await cloud.start_session("r1")
 

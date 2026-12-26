@@ -7,7 +7,7 @@ from helpers import Cloud, is_ready, stop, until
 from cloud_service import server, user_sessions
 from cloud_service.user_sessions import SessionError
 from robot import client as robot_client
-from user.client import RefusedError
+from user.client import StartError
 
 
 def test_user_robot_and_player_connect_until_the_user_quits(run_cloud):
@@ -47,11 +47,11 @@ def test_sessions_that_are_not_allowed_are_refused(run_cloud):
             ("bobs", "robot not found"),
             ("off", "off is offline"),
         ]:
-            with pytest.raises(RefusedError, match=message):
+            with pytest.raises(StartError, match=message):
                 await cloud.connect(cloud.alice, robot_id)
 
         await cloud.start_session("r1")
-        with pytest.raises(RefusedError, match="r1 is already in use"):
+        with pytest.raises(StartError, match="r1 is already in use"):
             await cloud.connect(cloud.alice, "r1")
         user_sid = server.sessions._sessions[0].user.sid
         with pytest.raises(SessionError, match="needs its own connection"):
@@ -85,8 +85,8 @@ def test_failed_setup_leaves_nothing_behind(run_cloud, monkeypatch):
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
             patch.setattr(user_sessions.PlayerLauncher, "start", fail)
-            ended = await cloud.connect(cloud.alice, "r1")
-        assert ended == "the session could not be set up"
+            with pytest.raises(StartError, match="the session could not be set up"):
+                await cloud.connect(cloud.alice, "r1")
         await until(lambda: not server.sessions._sessions)
         await cloud.start_session("r1")
 

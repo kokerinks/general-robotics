@@ -11,7 +11,7 @@ import urllib.request
 
 import socketio
 
-from user.session import RefusedError, connect_to_robot
+from user.client import RefusedError, connect_to_robot
 
 
 def list_robots(url: str, token: str, show_all: bool) -> None:

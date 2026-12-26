@@ -8,9 +8,9 @@ from aiohttp import web
 from cloud_service import server, sessions
 from cloud_service.registry import RobotRegistry
 from cloud_service.sessions import SessionError, Sessions
-from robot import client
-from user import session
-from user.session import RefusedError, connect_to_robot
+from robot import client as robot_client
+from user import client as user_client
+from user.client import RefusedError, connect_to_robot
 
 
 class Cloud:
@@ -24,7 +24,7 @@ class Cloud:
 
     async def start_robot(self, robot_id: str, owner: str = "alice") -> asyncio.Task:
         token = server.credentials.add_robot(robot_id, owner)
-        task = self._start(client.run(robot_id, token, self.url))
+        task = self._start(robot_client.run(robot_id, token, self.url))
         await until(lambda: server.registry.online_connection(robot_id))
         return task
 
@@ -64,7 +64,7 @@ def run_cloud(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "robot_ids", {})
     monkeypatch.setattr(server, "user_ids", {})
     monkeypatch.setattr(server, "sessions", Sessions(server.sio))
-    monkeypatch.setattr(session, "read_input", asyncio.StreamReader)  # no typing
+    monkeypatch.setattr(user_client, "read_input", asyncio.StreamReader)  # no typing
 
     @asynccontextmanager
     async def cloud():
@@ -178,7 +178,7 @@ def test_readings_and_commands_flow_between_everyone(
     run_cloud, monkeypatch, caplog, capfd
 ):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(client, "SENSOR_INTERVAL", 0.02)
+    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.02)
     monkeypatch.setattr("robot.simulated_robot.SPEED", 100.0)
     typed = []
 
@@ -186,7 +186,7 @@ def test_readings_and_commands_flow_between_everyone(
         typed.append(asyncio.StreamReader())
         return typed[0]
 
-    monkeypatch.setattr(session, "read_input", read_input)
+    monkeypatch.setattr(user_client, "read_input", read_input)
 
     async def received(message: str) -> None:
         await until(lambda: message in caplog.text)
@@ -214,15 +214,15 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
     run_cloud, monkeypatch, caplog
 ):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(client, "USER_TIMEOUT", 0.4)
-    monkeypatch.setattr(session, "STATUS_INTERVAL", 0.05)
+    monkeypatch.setattr(robot_client, "USER_TIMEOUT", 0.4)
+    monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)
     typed = []
 
     def read_input() -> asyncio.StreamReader:
         typed.append(asyncio.StreamReader())
         return typed[0]
 
-    monkeypatch.setattr(session, "read_input", read_input)
+    monkeypatch.setattr(user_client, "read_input", read_input)
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
@@ -233,7 +233,7 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
         await asyncio.sleep(1)
         assert "lost the user" not in caplog.text
 
-        monkeypatch.setattr(session, "STATUS_INTERVAL", 60)
+        monkeypatch.setattr(user_client, "STATUS_INTERVAL", 60)
         await until(lambda: "stopped: lost the user" in caplog.text)
         assert is_ready()  # the session goes on
 

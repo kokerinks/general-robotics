@@ -7,6 +7,7 @@ import os
 import ssl
 import sys
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from pathlib import Path
 
 import socketio
@@ -15,7 +16,9 @@ from dotenv import load_dotenv
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 from cloud_service.robot_registry import ReplacedError, RobotRegistry
+from cloud_service.timings import read_timings
 from cloud_service.user_sessions import ROBOTS, USERS, SessionError, UserSessions
+from common.timings import Timings
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
 # from heartbeats instead; see robot_registry.py.
@@ -35,9 +38,12 @@ sio = socketio.AsyncServer(
     ping_interval=PING_INTERVAL,
     ping_timeout=PING_TIMEOUT,
 )
-credentials: Credentials  # opened by create_app()
-registry = RobotRegistry()
-sessions = UserSessions(sio)
+# Set by create_app():
+timings: Timings
+credentials: Credentials
+registry: RobotRegistry
+sessions: UserSessions
+
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
 user_ids: dict[str, str] = {}  # sid -> user_id
 
@@ -104,6 +110,12 @@ async def connect_robot(sid: str, environ: dict, auth: dict | None) -> None:
         log.info("%s replaced its previous connection", robot_id)
         # In the background, so a dead connection cannot delay the new one.
         sio.start_background_task(sio.disconnect, old_sid)
+
+
+@sio.on("get_timings", namespace=ROBOTS)
+@sio.on("get_timings", namespace=USERS)
+async def get_timings(sid: str) -> dict[str, float]:
+    return asdict(timings)
 
 
 @sio.on("heartbeat", namespace=ROBOTS)
@@ -181,9 +193,12 @@ async def list_robots(request: web.Request) -> web.Response:
     return web.json_response(registry.list(credentials.robots_owned_by(user_id)))
 
 
-def create_app(database_path: Path) -> web.Application:
-    global credentials
+def create_app(database_path: Path, chosen_timings: Timings) -> web.Application:
+    global timings, credentials, registry, sessions
+    timings = chosen_timings
     credentials = Credentials(database_path)
+    registry = RobotRegistry(timings.offline_timeout)
+    sessions = UserSessions(sio, timings)
     app = web.Application(middlewares=[require_login])
     app.add_routes([web.get("/robots", list_robots)])
     sio.attach(app)
@@ -193,6 +208,10 @@ def create_app(database_path: Path) -> web.Application:
 def main() -> None:
     load_dotenv(Path(__file__).with_name(".env"))
     argparse.ArgumentParser(description=__doc__).parse_args()  # takes no options
+    try:
+        chosen_timings = read_timings(os.environ)
+    except ValueError as error:
+        sys.exit(f"error: {error}")
     cert = os.environ.get("CLOUD_CERT", HERE / "cert.pem")
     key = os.environ.get("CLOUD_KEY", HERE / "key.pem")
     ssl_context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
@@ -203,7 +222,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 
     web.run_app(
-        create_app(Path(os.environ.get("CLOUD_DATABASE", DEFAULT_PATH))),
+        create_app(
+            Path(os.environ.get("CLOUD_DATABASE", DEFAULT_PATH)), chosen_timings
+        ),
         host=os.environ.get("CLOUD_HOST", "127.0.0.1"),
         port=int(os.environ.get("CLOUD_PORT", 8080)),
         ssl_context=ssl_context,

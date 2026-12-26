@@ -4,8 +4,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-HEARTBEAT_TIMEOUT = 6.0  # seconds without a heartbeat before a robot is offline
-
 
 class ReplacedError(Exception):
     """This robot program was replaced by a newer one and may not return."""
@@ -20,7 +18,10 @@ class Robot:
 
 
 class RobotRegistry:
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self, offline_timeout: float, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._offline_timeout = offline_timeout
         self._clock = clock
         self._robots: dict[str, Robot] = {}
 
@@ -79,5 +80,5 @@ class RobotRegistry:
     def _status(self, robot: Robot, now: float) -> str:
         if robot.connection_id is None or robot.last_heartbeat is None:
             return "offline"
-        recent = now - robot.last_heartbeat < HEARTBEAT_TIMEOUT
+        recent = now - robot.last_heartbeat < self._offline_timeout
         return "online" if recent else "offline"

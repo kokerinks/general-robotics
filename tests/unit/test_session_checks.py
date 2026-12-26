@@ -10,6 +10,7 @@ class Setup:
         self.checks = SessionChecks(
             {"robot": "r1", "user": "alice"},
             player_has_exited=lambda: self.player_has_exited,
+            session_timeout=10,
             clock=lambda: self.now,
         )
 

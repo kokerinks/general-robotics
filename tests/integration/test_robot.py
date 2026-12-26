@@ -1,15 +1,14 @@
 import asyncio
+from dataclasses import asdict, replace
 
 import socketio
 from aiohttp import web
 
-from common import cloud_connection
+from cloud_service.timings import DEFAULTS
 from robot import client
 
 
-def test_robot_reconnects_when_heartbeats_get_no_reply(monkeypatch):
-    monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.1)
-    monkeypatch.setattr(cloud_connection, "HEARTBEAT_REPLY_TIMEOUT", 0.2)
+def test_robot_reconnects_when_heartbeats_get_no_reply():
     asyncio.run(asyncio.wait_for(check_reconnect(), timeout=10))
 
 
@@ -17,10 +16,18 @@ async def check_reconnect() -> None:
     cloud = socketio.AsyncServer(async_mode="aiohttp")
     connections = []
     replied = asyncio.Event()
+    timings = replace(DEFAULTS, heartbeat_interval=0.1, heartbeat_reply_timeout=0.2)
+    timings_sent = 0
 
     @cloud.event
     async def connect(sid, environ, auth) -> None:
         connections.append(auth["instance_id"])
+
+    @cloud.event
+    async def get_timings(sid) -> dict:
+        nonlocal timings_sent
+        timings_sent += 1
+        return asdict(timings)
 
     @cloud.event
     async def heartbeat(sid) -> None:
@@ -40,6 +47,7 @@ async def check_reconnect() -> None:
         await replied.wait()
         first, second = connections
         assert first == second  # a reconnect, not a restart
+        assert timings_sent == 2  # in case they changed in between
     finally:
         running.cancel()
         await asyncio.gather(running, return_exceptions=True)

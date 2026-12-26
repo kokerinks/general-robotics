@@ -14,10 +14,10 @@ from dotenv import load_dotenv
 from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
 from common.session_member import SessionMember
+from common.timings import USER_TIMEOUT
 from robot.simulated_robot import SimulatedRobot
 
 SENSOR_INTERVAL = 1.0  # seconds between readings
-USER_TIMEOUT = 2.0  # seconds without hearing from the user before stopping
 COMMANDS = {  # command -> status to report
     "forward": "moving forward",
     "backward": "moving backward",

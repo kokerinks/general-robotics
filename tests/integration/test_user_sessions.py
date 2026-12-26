@@ -7,7 +7,6 @@ from helpers import Cloud, is_ready, stop, until
 from cloud_service import server, user_sessions
 from cloud_service.user_sessions import SessionError
 from robot import client as robot_client
-from user import client as user_client
 from user.client import RefusedError
 
 
@@ -133,11 +132,11 @@ def test_readings_and_commands_flow_between_everyone(
 
 
 def test_robot_stops_when_it_no_longer_hears_from_the_user(
-    run_cloud, monkeypatch, caplog
+    run_cloud, monkeypatch, caplog, timings
 ):
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(robot_client, "USER_TIMEOUT", 0.4)
-    monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)
+    timings["status_interval"] = 0.05
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")

@@ -38,7 +38,7 @@ cp user/.env.example user/.env      # then set USER_TOKEN in it
 .venv/bin/python -m user.cli connect robot-1
 ```
 
-Each service has a `.env.example` listing its settings. Command options and environment variables take priority over `.env`.
+Each service has a `.env.example` listing its settings. To run a second robot, give it its own settings: `ROBOT_ID=robot-2 ROBOT_TOKEN=<token> .venv/bin/python -m robot.client`.
 
 Once `connect` says the session is ready, type `forward`, `backward`, `left`, `right`, `stop` or `reset` and press Enter. Ctrl-C ends the session.
 

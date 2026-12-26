@@ -19,9 +19,9 @@ def start_robot(monkeypatch, tmp_path):
 
     monkeypatch.setattr(client, "run", run)
 
-    def start(*options: str, **environment: str) -> list[str]:
+    def start(**environment: str) -> list[str]:
         monkeypatch.setattr(os, "environ", environment)
-        monkeypatch.setattr("sys.argv", ["robot", *options])
+        monkeypatch.setattr("sys.argv", ["robot"])
         with pytest.raises(SystemExit, match="stopped by the cloud"):
             client.main()
         return started_with
@@ -38,7 +38,8 @@ def test_environment_variables_replace_the_env_file(start_robot):
     assert settings == ["from-environment", "secret", "https://from-file"]
 
 
-def test_options_replace_everything(start_robot):
-    options = "r1", "--url", "https://option"
-    settings = start_robot(*options, CLOUD_URL="https://variable")
-    assert settings == ["r1", "secret", "https://option"]
+def test_robot_needs_an_id_and_token(monkeypatch):
+    monkeypatch.setattr(os, "environ", {"PYTHON_DOTENV_DISABLED": "1"})
+    monkeypatch.setattr("sys.argv", ["robot"])
+    with pytest.raises(SystemExit, match="set ROBOT_ID and ROBOT_TOKEN"):
+        client.main()

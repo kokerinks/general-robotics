@@ -33,14 +33,21 @@ def cloud(tmp_path_factory):
     credentials = Credentials(folder / "cloud.db")
     tokens = {
         "USER_TOKEN": credentials.add_user("alice"),
+        "ROBOT_ID": "r1",
         "ROBOT_TOKEN": credentials.add_robot("r1", owner="alice"),
     }
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     process = subprocess.Popen(
-        [sys.executable, "-m", "cloud_service.server", "--port", str(port)]
-        + ["--database", folder / "cloud.db", "--cert", cert, "--key", key],
+        [sys.executable, "-m", "cloud_service.server"],
+        env={
+            **os.environ,
+            "CLOUD_PORT": str(port),
+            "CLOUD_DATABASE": str(folder / "cloud.db"),
+            "CLOUD_CERT": str(cert),
+            "CLOUD_KEY": str(key),
+        },
         cwd=ROOT,
     )
     try:
@@ -64,9 +71,13 @@ def wait_until(check) -> None:
 
 def command(cloud: dict, module: str, *args: str, cert: Path, scheme="https") -> dict:
     return {
-        "args": [sys.executable, "-m", module, "--url"]
-        + [f"{scheme}://{cloud['address']}", *args],
-        "env": {**os.environ, **cloud["tokens"], "SSL_CERT_FILE": str(cert)},
+        "args": [sys.executable, "-m", module, *args],
+        "env": {
+            **os.environ,
+            **cloud["tokens"],
+            "CLOUD_URL": f"{scheme}://{cloud['address']}",
+            "SSL_CERT_FILE": str(cert),
+        },
         "text": True,
         "cwd": ROOT,
     }
@@ -80,7 +91,7 @@ def list_robots(cloud: dict, **kwargs) -> subprocess.CompletedProcess:
 
 def test_robot_and_user_connect_with_trusted_certificate(cloud):
     robot = subprocess.Popen(
-        **command(cloud, "robot.client", "r1", cert=cloud["cert"])
+        **command(cloud, "robot.client", cert=cloud["cert"])
     )
 
     def robot_is_online() -> None:
@@ -107,13 +118,11 @@ def test_cloud_does_not_answer_plain_http(cloud):
         urllib.request.urlopen(f"http://{cloud['address']}/robots", timeout=5)
 
 
-@pytest.mark.parametrize(
-    "module, argument", [("robot.client", "r1"), ("user.cli", "list")]
-)
-def test_clients_refuse_to_send_tokens_unencrypted(cloud, module, argument):
+@pytest.mark.parametrize("program", [["robot.client"], ["user.cli", "list"]])
+def test_clients_refuse_to_send_tokens_unencrypted(cloud, program):
     result = subprocess.run(
-        **command(cloud, module, argument, cert=cloud["cert"], scheme="http"),
+        **command(cloud, *program, cert=cloud["cert"], scheme="http"),
         capture_output=True,
     )
-    assert result.returncode == 2
+    assert result.returncode == 1
     assert "must start with https://" in result.stderr

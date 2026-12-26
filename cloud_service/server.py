@@ -192,27 +192,20 @@ def create_app(database_path: Path) -> web.Application:
 
 def main() -> None:
     load_dotenv(Path(__file__).with_name(".env"))
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", default=os.environ.get("CLOUD_HOST", "127.0.0.1"))
-    parser.add_argument("--port", type=int, default=os.environ.get("CLOUD_PORT", 8080))
-    database = os.environ.get("CLOUD_DATABASE", DEFAULT_PATH)
-    parser.add_argument("--database", type=Path, default=database)
+    argparse.ArgumentParser(description=__doc__).parse_args()  # takes no options
     cert = os.environ.get("CLOUD_CERT", HERE / "cert.pem")
-    parser.add_argument("--cert", type=Path, default=cert)
     key = os.environ.get("CLOUD_KEY", HERE / "key.pem")
-    parser.add_argument("--key", type=Path, default=key)
-    args = parser.parse_args()
     ssl_context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     try:
-        ssl_context.load_cert_chain(args.cert, args.key)
+        ssl_context.load_cert_chain(cert, key)
     except OSError as error:
-        sys.exit(f"error: cannot load {args.cert} and {args.key}: {error}")
+        sys.exit(f"error: cannot load {cert} and {key}: {error}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 
     web.run_app(
-        create_app(args.database),
-        host=args.host,
-        port=args.port,
+        create_app(Path(os.environ.get("CLOUD_DATABASE", DEFAULT_PATH))),
+        host=os.environ.get("CLOUD_HOST", "127.0.0.1"),
+        port=int(os.environ.get("CLOUD_PORT", 8080)),
         ssl_context=ssl_context,
         access_log=None,
         keepalive_timeout=LOGIN_TIMEOUT,  # closes connections that send nothing

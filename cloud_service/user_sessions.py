@@ -56,12 +56,15 @@ class UserSessions:
             await session.end(f"{member.name} disconnected")
 
     async def handle_member_connection_lost(self, connection_id: str) -> None:
-        """Note that a member is gone. The checks end the session if it stays away."""
         session, member = self._find_session_by_connection(connection_id)
-        if session and session.is_set_up:
+        if not session:
+            return
+        if session.is_set_up:
+            # The checks end the session if they stay away.
             member.connection_id = None
             log.info("%s lost the cloud, waiting for it to reconnect", member.name)
-        elif session:
+        else:
+            # Setup cannot finish without them.
             await session.end(f"{member.name} disconnected")
 
     def handle_heartbeat(

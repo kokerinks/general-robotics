@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from common.pubsub import PubSub
+from common.pubsub import PubSub, parse
 
 
 @asynccontextmanager
@@ -59,3 +59,38 @@ async def topics_until_done(node: PubSub) -> list[str]:
         topic, _ = await node.receive()
         topics.append(topic)
     return sorted(topic for topic in topics if topic != "status")
+
+
+@pytest.mark.parametrize(
+    "frames",
+    [
+        [b"robot/r1/command"],
+        [b"robot/r1/command", b"not json"],
+        [b"robot/r1/command", b"[]"],
+        [b"robot/r1/command", b"{}"],
+        [b"robot/r1/command", b'{"command": ["stop"]}'],
+        [b"robot/r1/sensor", b'{"state": "far"}'],
+        [b"robot/r1/status-2", b'{"status": "ready"}'],
+        [b"robot/r1/status", b'{"status": "\xff"}'],
+    ],
+)
+def test_malformed_messages_are_rejected(frames):
+    with pytest.raises(ValueError):
+        parse(frames)
+
+
+def test_malformed_messages_are_skipped(caplog):
+    async def check() -> None:
+        async with open_nodes() as (robot, player, user):
+            for peer in (player, user):
+                robot.connect(peer.address)
+                peer.connect(robot.address)
+            player.connect(user.address)
+            async with asyncio.timeout(5):
+                await user.wait_for_peers()
+                await user.publish("command", {})
+                await user.publish("command", {"command": "stop"})
+                assert await robot.receive() == ("command", {"command": "stop"})
+        assert "ignored a malformed message" in caplog.text
+
+    asyncio.run(check())

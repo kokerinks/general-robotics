@@ -38,7 +38,11 @@ USER_TOKEN=<user token> .venv/bin/python -m user.cli connect robot-1
 
 `SSL_CERT_FILE` makes the robot and user trust the development certificate.
 
-Once `connect` says the session is ready, type `forward`, `backward`, `left`, `right`, `stop` or `reset` and press Enter. Ctrl-C ends the session. The robot is a fake [JetBot](https://github.com/NVIDIA-AI-IOT/jetbot) with the same methods as the real one.
+Once `connect` says the session is ready, type `forward`, `backward`, `left`, `right`, `stop` or `reset` and press Enter. Ctrl-C ends the session.
+
+To test losing the user, type `starve`. It stops updating the robot, which then stops moving after 2 seconds. `feed` starts the updates again. After 10 seconds without them, the session ends.
+
+The robot is a fake [JetBot](https://github.com/NVIDIA-AI-IOT/jetbot) with the same methods as the real one.
 
 Each program prints every message it receives. The player's output appears in terminal 1, labelled with its robot's ID.
 

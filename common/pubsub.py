@@ -12,6 +12,12 @@ SUBSCRIPTIONS = {
     "player": ["sensor", "status"],
     "user": ["sensor", "processed", "status"],
 }
+CONTENT = {  # topic -> the field that every message must have, and its type
+    "sensor": ("state", int | float),
+    "processed": ("state", int | float),
+    "command": ("command", str),
+    "status": ("status", str),
+}
 
 log = logging.getLogger("received")
 
@@ -21,6 +27,7 @@ class PubSub:
         self._role = role
         self._robot_id = robot_id
         self._name = name
+        self.heard: set[str] = set()  # topics received since this was last cleared
         self._context = zmq.asyncio.Context()
         # XPUB is a PUB socket that also reports each new subscriber.
         self._publisher = self._context.socket(zmq.XPUB)
@@ -63,9 +70,14 @@ class PubSub:
 
     async def receive(self) -> tuple[str, dict]:
         """Wait for the next message, print it, and return its topic and content."""
-        full_topic, content = await self._subscriber.recv_multipart()
-        topic = full_topic.decode().rpartition("/")[2]
-        message = json.loads(content)
+        while True:
+            frames = await self._subscriber.recv_multipart()
+            try:
+                topic, message = parse(frames)
+                break
+            except ValueError as error:
+                log.warning("ignored a malformed message: %s", error)
+        self.heard.add(topic)
         if not message.get("repeat"):
             log.info("%-9s %s", topic, json.dumps(message))
         return topic, message
@@ -75,3 +87,18 @@ class PubSub:
 
     def _full_topic(self, topic: str) -> bytes:
         return f"robot/{self._robot_id}/{topic}".encode()
+
+
+def parse(frames: list[bytes]) -> tuple[str, dict]:
+    """Return a message's topic and content. Raise ValueError if it is malformed."""
+    full_topic, content = frames
+    topic = full_topic.decode().rpartition("/")[2]
+    message = json.loads(content)
+    if topic not in CONTENT:
+        raise ValueError(f"unknown topic {topic!r}")
+    field, expected_type = CONTENT[topic]
+    if not isinstance(message, dict) or not isinstance(
+        message.get(field), expected_type
+    ):
+        raise ValueError(f"{topic} needs a {field!r} field of the right type")
+    return topic, message

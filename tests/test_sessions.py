@@ -1,97 +1,14 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager
-from types import SimpleNamespace
 
 import pytest
-from aiohttp import web
+from helpers import Cloud, is_ready, stop, until
 
 from cloud_service import server, sessions
-from cloud_service.registry import RobotRegistry
-from cloud_service.sessions import SessionError, Sessions
+from cloud_service.sessions import SessionError
 from robot import client as robot_client
 from user import client as user_client
-from user.client import RefusedError, connect_to_robot
-
-
-class Cloud:
-    """A running cloud, with helpers to start robots and users against it."""
-
-    def __init__(self, url: str) -> None:
-        self.url = url
-        self.tasks: list[asyncio.Task] = []
-        self.typed: asyncio.Queue[str] = asyncio.Queue()  # commands for the user
-        for user_id in ("alice", "bob"):
-            setattr(self, user_id, server.credentials.add_user(user_id))
-
-    async def start_robot(self, robot_id: str, owner: str = "alice") -> asyncio.Task:
-        token = server.credentials.add_robot(robot_id, owner)
-        task = self._start(robot_client.run(robot_id, token, self.url))
-        await until(lambda: server.registry.online_connection(robot_id))
-        return task
-
-    def connect(self, token: str, robot_id: str) -> asyncio.Task:
-        return self._start(connect_to_robot(self.url, token, robot_id))
-
-    async def start_session(self, robot_id: str) -> asyncio.Task:
-        user = self.connect(self.alice, robot_id)
-        await until(lambda: user.done() or is_ready())
-        assert not user.done(), user.exception()
-        return user
-
-    def _start(self, coroutine) -> asyncio.Task:
-        self.tasks.append(asyncio.create_task(coroutine))
-        return self.tasks[-1]
-
-
-def is_ready() -> bool:
-    active = server.sessions._sessions
-    return bool(active) and active[0].setup.done()
-
-
-async def until(condition) -> None:
-    async with asyncio.timeout(10):
-        while not condition():
-            await asyncio.sleep(0.01)
-
-
-async def stop(task: asyncio.Task) -> None:
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
-
-
-@pytest.fixture
-def run_cloud(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "registry", RobotRegistry())
-    monkeypatch.setattr(server, "robot_ids", {})
-    monkeypatch.setattr(server, "user_ids", {})
-    monkeypatch.setattr(server, "sessions", Sessions(server.sio))
-
-    @asynccontextmanager
-    async def cloud():
-        app = server.create_app(tmp_path / "cloud.db")
-        runner = web.AppRunner(app, shutdown_timeout=1)
-        await runner.setup()
-        await web.TCPSite(runner, "127.0.0.1", 0).start()
-        running = Cloud(f"http://127.0.0.1:{runner.addresses[0][1]}")
-        prompt = SimpleNamespace(prompt_async=lambda **_: running.typed.get())
-        monkeypatch.setattr(user_client, "PromptSession", lambda text: prompt)
-        try:
-            yield running
-        finally:
-            for task in running.tasks:
-                await stop(task)
-            await until(lambda: not server.sessions._sessions)
-            await runner.cleanup()
-
-    def run(check) -> None:
-        async def main() -> None:
-            async with asyncio.timeout(30), cloud() as running:
-                await check(running)
-
-        asyncio.run(main())
-
-    return run
+from user.client import RefusedError
 
 
 def test_user_robot_and_player_connect_until_the_user_quits(run_cloud):
@@ -137,7 +54,7 @@ def test_sessions_that_are_not_allowed_are_refused(run_cloud):
         await cloud.start_session("r1")
         with pytest.raises(RefusedError, match="r1 is already in use"):
             await cloud.connect(cloud.alice, "r1")
-        user_sid = server.sessions._sessions[0].user_sid
+        user_sid = server.sessions._sessions[0].user.sid
         with pytest.raises(SessionError, match="needs its own connection"):
             await server.sessions.start("r2", "r2-sid", "alice", user_sid)
 
@@ -155,7 +72,7 @@ def test_user_can_control_several_robots_at_once(run_cloud):
 
         await stop(first)
         await until(lambda: len(server.sessions._sessions) == 1)
-        assert server.sessions._sessions[0].robot_id == "r2"
+        assert server.sessions._sessions[0].robot.name == "r2"
         assert not second.done()
 
     run_cloud(check)
@@ -230,12 +147,16 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
         await asyncio.sleep(1)
         assert "lost the user" not in caplog.text
 
-        monkeypatch.setattr(user_client, "STATUS_INTERVAL", 60)
-        await until(lambda: "stopped: lost the user" in caplog.text)
+        cloud.typed.put_nowait("starve")
+        await until(lambda: '"status": "stopped: lost the user"' in caplog.text)
         assert is_ready()  # the session goes on
 
         caplog.clear()
+        cloud.typed.put_nowait("feed")
         cloud.typed.put_nowait("forward")
         await until(lambda: '"status": "moving forward"' in caplog.text)
+        await asyncio.sleep(1)
+        assert "lost the user" not in caplog.text
+        assert "starve" not in caplog.text and "feed" not in caplog.text
 
     run_cloud(check)

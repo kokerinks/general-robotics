@@ -8,7 +8,7 @@ from aiohttp import web
 from cloud_service import server, sessions
 from cloud_service.registry import RobotRegistry
 from cloud_service.sessions import SessionError, Sessions
-from robot import robot
+from robot import client
 from user import session
 from user.session import RefusedError, connect_to_robot
 
@@ -24,7 +24,7 @@ class Cloud:
 
     async def start_robot(self, robot_id: str, owner: str = "alice") -> asyncio.Task:
         token = server.credentials.add_robot(robot_id, owner)
-        task = self._start(robot.run(robot_id, token, self.url))
+        task = self._start(client.run(robot_id, token, self.url))
         await until(lambda: server.registry.online_connection(robot_id))
         return task
 
@@ -178,7 +178,7 @@ def test_readings_and_commands_flow_between_everyone(
     run_cloud, monkeypatch, caplog, capfd
 ):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(robot, "SENSOR_INTERVAL", 0.02)
+    monkeypatch.setattr(client, "SENSOR_INTERVAL", 0.02)
     monkeypatch.setattr("robot.simulated_robot.SPEED", 100.0)
     typed = []
 
@@ -214,7 +214,7 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
     run_cloud, monkeypatch, caplog
 ):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(robot, "USER_TIMEOUT", 0.4)
+    monkeypatch.setattr(client, "USER_TIMEOUT", 0.4)
     monkeypatch.setattr(session, "STATUS_INTERVAL", 0.05)
     typed = []
 

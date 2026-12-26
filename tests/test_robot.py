@@ -4,7 +4,7 @@ import socketio
 from aiohttp import web
 
 from common import cloud_connection
-from robot import robot
+from robot import client
 
 
 def test_robot_reconnects_when_heartbeats_get_no_reply(monkeypatch):
@@ -35,7 +35,7 @@ async def check_reconnect() -> None:
     await web.TCPSite(runner, "127.0.0.1", 0).start()
     url = f"http://127.0.0.1:{runner.addresses[0][1]}"
 
-    running = asyncio.create_task(robot.run("r1", "token", url))
+    running = asyncio.create_task(client.run("r1", "token", url))
     try:
         await replied.wait()
         first, second = connections

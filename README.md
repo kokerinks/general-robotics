@@ -28,11 +28,11 @@ chmod 600 cloud_service/key.pem
 .venv/bin/python -m cloud_service.register user alice
 .venv/bin/python -m cloud_service.register robot robot-1 --owner alice
 
-.venv/bin/python -m cloud_service.server                          # terminal 1
+.venv/bin/python -m cloud_service.server                           # terminal 1
 
-export SSL_CERT_FILE=cloud_service/cert.pem                       # terminals 2 and 3
-ROBOT_TOKEN=<robot token> .venv/bin/python -m robot.robot robot-1 # terminal 2
-USER_TOKEN=<user token> .venv/bin/python -m user.cli list         # terminal 3
+export SSL_CERT_FILE=cloud_service/cert.pem                        # terminals 2 and 3
+ROBOT_TOKEN=<robot token> .venv/bin/python -m robot.client robot-1 # terminal 2
+USER_TOKEN=<user token> .venv/bin/python -m user.cli list          # terminal 3
 USER_TOKEN=<user token> .venv/bin/python -m user.cli connect robot-1
 ```
 

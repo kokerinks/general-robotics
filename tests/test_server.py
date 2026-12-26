@@ -38,7 +38,7 @@ def get_robots(tokens: dict, headers: dict) -> tuple[int, list | None]:
 
 def test_robot_with_valid_token_is_accepted(tokens):
     auth = {"robot_id": "r1", "token": tokens["r1"], "instance_id": "first"}
-    asyncio.run(server.connect("sid", {}, auth))
+    asyncio.run(server.connect_robot("sid", {}, auth))
     assert server.robot_ids == {"sid": "r1"}
 
 
@@ -59,14 +59,14 @@ def test_robot_with_valid_token_is_accepted(tokens):
 )
 def test_robot_without_valid_token_is_refused(tokens, auth):
     with pytest.raises(ConnectionRefusedError, match="invalid robot ID or token"):
-        asyncio.run(server.connect("sid", {}, auth))
+        asyncio.run(server.connect_robot("sid", {}, auth))
     assert server.robot_ids == {}
 
 
 def test_robot_cannot_use_another_robots_token(tokens):
     with pytest.raises(ConnectionRefusedError):
         asyncio.run(
-            server.connect("sid", {}, {"robot_id": "r1", "token": tokens["r2"]})
+            server.connect_robot("sid", {}, {"robot_id": "r1", "token": tokens["r2"]})
         )
 
 
@@ -75,7 +75,7 @@ def test_robot_cannot_use_another_robots_token(tokens):
 )
 def test_refusal_reason_is_logged_but_not_sent(tokens, caplog, robot_id, reason):
     with pytest.raises(ConnectionRefusedError) as refusal:
-        asyncio.run(server.connect("sid", {}, {"robot_id": robot_id, "token": "bad!"}))
+        asyncio.run(server.connect_robot("sid", {}, {"robot_id": robot_id, "token": "bad!"}))
     assert f"refused robot '{robot_id}': {reason}" in caplog.text
     assert "bad!" not in caplog.text
     assert refusal.value.error_args == {

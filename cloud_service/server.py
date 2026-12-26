@@ -11,7 +11,7 @@ from aiohttp import web
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 from cloud_service.registry import ReplacedError, RobotRegistry
-from cloud_service.sessions import USERS, SessionError, Sessions
+from cloud_service.sessions import ROBOTS, USERS, SessionError, Sessions
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
 # from heartbeats instead; see registry.py.
@@ -40,8 +40,8 @@ def unauthorized() -> socketio.exceptions.ConnectionRefusedError:
     )
 
 
-@sio.event
-async def connect(sid: str, environ: dict, auth: dict | None) -> None:
+@sio.on("connect", namespace=ROBOTS)
+async def connect_robot(sid: str, environ: dict, auth: dict | None) -> None:
     """Accept a robot, or refuse it by raising."""
     match auth:
         case {"robot_id": str(robot_id), "token": str(token)} if (
@@ -73,14 +73,14 @@ async def connect(sid: str, environ: dict, auth: dict | None) -> None:
         sio.start_background_task(sio.disconnect, old_sid)
 
 
-@sio.event
-async def heartbeat(sid: str) -> None:
+@sio.on("heartbeat", namespace=ROBOTS)
+async def robot_heartbeat(sid: str) -> None:
     if robot_id := robot_ids.get(sid):
         registry.heartbeat(robot_id, sid)
 
 
-@sio.event
-async def disconnect(sid: str, reason: str) -> None:
+@sio.on("disconnect", namespace=ROBOTS)
+async def disconnect_robot(sid: str, reason: str) -> None:
     if robot_id := robot_ids.pop(sid, None):
         registry.disconnect(robot_id, sid)
         log.info("%s disconnected: %s", robot_id, reason)

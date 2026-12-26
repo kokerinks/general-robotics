@@ -46,6 +46,13 @@ The robot is a fake [JetBot](https://github.com/NVIDIA-AI-IOT/jetbot) with the s
 
 Each program prints every message it receives. The player's output appears in terminal 1, labelled with its robot's ID.
 
+## Security
+
+- **Robot and user to cloud:** TLS, and a token for each robot and user.
+- **Between robot, user and player:** encrypted with ZeroMQ's CURVE. Each one makes a new key pair for every session, and the cloud passes the public keys to the other two. Programs without one of those keys are refused.
+
+This relies on the cloud, because it hands out the keys.
+
 ## Testing
 
 ```bash

@@ -26,15 +26,15 @@ async def run(robot_id: str) -> None:
     working: asyncio.Task | None = None
     try:
         log.info("pub/sub server started at %s", pubsub.address)
-        reply(pubsub.address)
+        reply(pubsub.endpoint)
         while line := await asyncio.to_thread(sys.stdin.readline):
-            for address in json.loads(line):
-                pubsub.connect(address)
+            for endpoint in json.loads(line):
+                pubsub.connect(endpoint)
             working = asyncio.create_task(work(pubsub))
     finally:
         if working:
             working.cancel()
-        pubsub.close()
+        await pubsub.close()
         log.info("stopped")
 
 

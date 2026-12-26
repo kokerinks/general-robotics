@@ -13,7 +13,7 @@ STOP_TIMEOUT = 3.0  # seconds to let a player stop by itself before killing it
 class PlayerLauncher:
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self._process = process
-        self.address = ""
+        self.endpoint: dict[str, str] = {}
 
     @classmethod
     async def start(cls, robot_id: str) -> Self:
@@ -26,15 +26,15 @@ class PlayerLauncher:
         )
         player = cls(process)
         try:
-            player.address = await player._read()
+            player.endpoint = await player._read()
         except BaseException:
             await player.stop()
             raise
         return player
 
-    async def connect(self, addresses: list[str]) -> None:
+    async def connect(self, endpoints: list[dict]) -> None:
         """Connect to the robot and user, and wait until they connect back."""
-        self._process.stdin.write(json.dumps(addresses).encode() + b"\n")
+        self._process.stdin.write(json.dumps(endpoints).encode() + b"\n")
         await self._read()
 
     @property

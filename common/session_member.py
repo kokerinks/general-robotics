@@ -51,13 +51,13 @@ class SessionMember:
                 # Let the work stop first, so it never uses a closed connection.
                 working.cancel()
                 await asyncio.wait({working})
-            pubsub.close()
+            await pubsub.close()
             log.info("session ended: %s", reason)
             self._end_reason = reason
             self._ended.set()
 
-    async def _open_pubsub(self, data: dict) -> str:
-        """Start our pub/sub server and return its address."""
+    async def _open_pubsub(self, data: dict) -> dict:
+        """Start our pub/sub server and return its endpoint."""
         await self.close("replaced by a new session")
         self._session_id = data["session_id"]
         self._pubsub = PubSub(
@@ -66,11 +66,11 @@ class SessionMember:
         self._restart_timeout()
         self._pubsub.connect(data["player"])
         log.info("pub/sub server started at %s", self._pubsub.address)
-        return self._pubsub.address
+        return self._pubsub.endpoint
 
-    async def _connect_peer(self, address: str) -> bool:
+    async def _connect_peer(self, endpoint: dict) -> bool:
         """Connect to the last peer. Reply once both peers are connected to us."""
-        self._pubsub.connect(address)
+        self._pubsub.connect(endpoint)
         await self._pubsub.wait_for_peers()
         return True
 

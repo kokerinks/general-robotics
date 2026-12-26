@@ -12,11 +12,10 @@ import socketio
 from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
 from common.session_member import SessionMember
-from robot.simulated_robot import SimulatedRobot
+from robot.simulated_robot import MOVEMENTS, SimulatedRobot
 
 SENSOR_INTERVAL = 1.0  # seconds between readings
 USER_TIMEOUT = 2.0  # seconds without hearing from the user before stopping
-COMMANDS = ("forward", "backward", "stop", "reset")
 
 log = logging.getLogger("robot")
 
@@ -75,13 +74,16 @@ async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
         if topic != "command":
             continue
         command = message["command"]
-        if command not in COMMANDS:
+        if command == "reset":
+            robot.reset()
+            status = "reset"
+        elif command not in MOVEMENTS:
             status = f"unknown command: {command}"
-        elif robot.locked and command != "reset":
+        elif robot.locked:
             status = "locked: only reset is accepted"
         else:
-            getattr(robot, command)()
-            status = "reset" if command == "reset" else robot.movement
+            robot.move(command)
+            status = robot.movement
         log.info(status)
         await pubsub.publish_status(status)
 

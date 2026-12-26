@@ -182,7 +182,7 @@ def test_readings_and_commands_flow_between_everyone(
 ):
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.02)
-    monkeypatch.setattr("robot.simulated_robot.SPEED", 100.0)
+    monkeypatch.setattr("robot.simulated_robot.FULL_SPEED", 100.0)
 
     async def received(message: str) -> None:
         await until(lambda: message in caplog.text)

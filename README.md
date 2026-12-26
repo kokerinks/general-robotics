@@ -81,6 +81,8 @@ The slowest message took 22 ms. Starting 10 sessions at once took 165 ms.
 
 Everything runs on one computer, so this leaves out network delay.
 
+In a separate load test on the same laptop, one cloud server comfortably supported about 600 sessions, each robot sending one reading per second. Each session uses 4 open files, so run `ulimit -n 4096` before starting the cloud to go beyond about 60 sessions on macOS.
+
 ## Assumptions
 
 - Each robot has one owner, and only the owner can connect to it. An admin registers both.

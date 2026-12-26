@@ -87,7 +87,7 @@ def test_failed_setup_leaves_nothing_behind(run_cloud, monkeypatch):
             patch.setattr(user_sessions.PlayerLauncher, "start", fail)
             with pytest.raises(RefusedError, match="could not be set up"):
                 await cloud.connect(cloud.alice, "r1")
-        assert not server.sessions._sessions
+        await until(lambda: not server.sessions._sessions)
         await cloud.start_session("r1")
 
     run_cloud(check)

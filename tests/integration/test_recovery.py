@@ -20,7 +20,9 @@ TRUE = shutil.which("true")
 def short_timeouts(monkeypatch, caplog, timings):
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
-    timings.update(session_timeout=3, heartbeat_interval=0.1)
+    timings.update(
+        session_timeout=3, heartbeat_interval=0.1, heartbeat_reply_timeout=0.5
+    )
 
 
 async def drop(cloud: Cloud, namespace: str, reconnect: bool = True) -> None:
@@ -45,6 +47,43 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
         cloud.typed.put_nowait("forward")
         await until(lambda: '"status": "moving forward"' in caplog.text)
         assert not user.done()
+
+    run_cloud(check)
+
+
+@pytest.mark.parametrize("namespace", [ROBOTS, USERS])
+def test_session_starts_despite_a_drop_as_it_becomes_ready(
+    run_cloud, monkeypatch, caplog, namespace
+):
+    async def check(cloud: Cloud) -> None:
+        emit, start = server.sio.emit, server.sessions.start
+        drops = []
+
+        async def drop_once_set_up() -> None:
+            await until(lambda: server.sessions._sessions[0].setup.done())
+            await drop(cloud, namespace)
+
+        async def lose_first_ready(event: str, *args, **kwargs) -> None:
+            if event == "session_ready" and kwargs["namespace"] == namespace:
+                if not drops:
+                    drops.append(asyncio.create_task(drop_once_set_up()))
+                    return
+            await emit(event, *args, **kwargs)
+
+        async def start_and_lose_reply(*args) -> None:
+            await start(*args)
+            await until(lambda: "waiting for it to reconnect" in caplog.text)
+
+        monkeypatch.setattr(server.sio, "emit", lose_first_ready)
+        monkeypatch.setattr(server.sessions, "start", start_and_lose_reply)
+        await cloud.start_robot("r1")
+        user = cloud.connect(cloud.alice, "r1")
+        await until(lambda: caplog.text.count("session ready: ") == 2)
+        cloud.typed.put_nowait("forward")
+        await until(lambda: '"status": "moving forward"' in caplog.text)
+        assert drops and not user.done()
+        await asyncio.sleep(0.3)  # several heartbeats
+        assert caplog.text.count("session ready: ") == 2  # nobody starts twice
 
     run_cloud(check)
 
@@ -151,7 +190,7 @@ def test_player_that_dies_at_startup_is_reported(run_cloud, monkeypatch):
             patch.setattr("cloud_service.player_launcher.sys.executable", TRUE)
             with pytest.raises(RefusedError, match="could not be set up"):
                 await cloud.connect(cloud.alice, "r1")
-        assert not server.sessions._sessions
+        await until(lambda: not server.sessions._sessions)
 
     run_cloud(check)
 
@@ -168,7 +207,7 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
             patch.setattr(user_sessions.PlayerLauncher, "connect", never_connect)
             with pytest.raises(RefusedError, match="took too long"):
                 await cloud.connect(cloud.alice, "r1")
-        assert not server.sessions._sessions
+        await until(lambda: not server.sessions._sessions)
         await cloud.start_session("r1")
 
     run_cloud(check)

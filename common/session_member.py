@@ -28,6 +28,7 @@ class SessionMember:
         self._session_timeout = 0.0  # seconds; set when a session starts
         self._timeout: asyncio.TimerHandle | None = None
         self._giving_up: asyncio.Task | None = None
+        self._ready = asyncio.Event()
         self._ended = asyncio.Event()
         self._end_reason = ""
         cloud.on("open_pubsub", self._open_pubsub)
@@ -36,6 +37,9 @@ class SessionMember:
         cloud.on("session_end", self.close)
         cloud.heartbeat_data = self._heartbeat_data
         cloud.on_heartbeat_reply = self._heartbeat_reply
+
+    async def wait_until_ready(self) -> None:
+        await self._ready.wait()
 
     async def wait_for_end(self) -> str:
         """Wait until the session ends and return the reason."""
@@ -78,8 +82,12 @@ class SessionMember:
         return True
 
     async def _session_ready(self, robot_id: str) -> None:
+        """Start working. The cloud repeats this until our heartbeats say we have."""
+        if not self._pubsub or self._working:
+            return
         log.info("session ready: user, %s and player are connected", robot_id)
         self._working = asyncio.create_task(self._run_work(self._pubsub))
+        self._ready.set()
 
     async def _run_work(self, pubsub: PubSub) -> None:
         try:
@@ -95,6 +103,7 @@ class SessionMember:
         return {
             "session_id": self._session_id,
             "hears": heard_peers(self._role, topics),
+            "started": self._working is not None,
         }
 
     async def _heartbeat_reply(self, sent: dict | None, still_on: bool) -> None:

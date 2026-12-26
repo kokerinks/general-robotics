@@ -30,14 +30,33 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
     try:
         await cloud.connect()
         timings = await cloud.timings()
-        if error := await cloud.call(
-            "start_session", robot_id, timeout=timings.setup_timeout + START_MARGIN
-        ):
-            raise RefusedError(error)
+        timeout = timings.setup_timeout + START_MARGIN
+        await start_session(cloud, member, robot_id, timeout)
         return await cloud.wait_for(member.wait_for_end())
     finally:
         await member.close("you quit")
         await cloud.close()
+
+
+async def start_session(
+    cloud: CloudConnection, member: SessionMember, robot_id: str, timeout: float
+) -> None:
+    """Ask for a session and wait until it is ready, even if the reply gets lost."""
+    reply = asyncio.create_task(
+        cloud.call("start_session", robot_id, timeout=timeout)
+    )
+    ready = asyncio.create_task(member.wait_until_ready())
+    end = asyncio.create_task(member.wait_for_end())
+    tasks = {reply, ready, end}
+    try:
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        if ready.done():
+            return
+        if error := end.result() if end.done() else reply.result():
+            raise RefusedError(error)
+    finally:
+        for task in tasks:
+            task.cancel()
 
 
 async def work(pubsub: PubSub, status_interval: float) -> None:

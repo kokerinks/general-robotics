@@ -6,14 +6,14 @@ import signal
 import pytest
 from helpers import Cloud, stop, until
 
-from cloud_service import server, sessions
+from cloud_service import server, user_sessions
 from common import cloud_connection, session_checks, session_member
 from robot import client as robot_client
 from user import client as user_client
 from user.client import RefusedError
 
-ROBOTS = sessions.ROBOTS
-USERS = sessions.USERS
+ROBOTS = user_sessions.ROBOTS
+USERS = user_sessions.USERS
 TRUE = shutil.which("true")
 
 
@@ -22,7 +22,7 @@ def short_timeouts(monkeypatch, caplog):
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 3)
     monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 3)
-    monkeypatch.setattr(sessions, "CHECK_INTERVAL", 0.1)
+    monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
     monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.1)
 
 
@@ -165,8 +165,8 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
-            patch.setattr(sessions, "SETUP_TIMEOUT", 1)
-            patch.setattr(sessions.PlayerLauncher, "connect", never_connect)
+            patch.setattr(user_sessions, "SETUP_TIMEOUT", 1)
+            patch.setattr(user_sessions.PlayerLauncher, "connect", never_connect)
             with pytest.raises(RefusedError, match="took too long"):
                 await cloud.connect(cloud.alice, "r1")
         assert not server.sessions._sessions

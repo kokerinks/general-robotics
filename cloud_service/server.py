@@ -13,7 +13,7 @@ from aiohttp import web
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 from cloud_service.robot_registry import ReplacedError, RobotRegistry
-from cloud_service.sessions import ROBOTS, USERS, SessionError, Sessions
+from cloud_service.user_sessions import ROBOTS, USERS, SessionError, UserSessions
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
 # from heartbeats instead; see robot_registry.py.
@@ -35,7 +35,7 @@ sio = socketio.AsyncServer(
 )
 credentials: Credentials  # opened by create_app()
 registry = RobotRegistry()
-sessions = Sessions(sio)
+sessions = UserSessions(sio)
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
 user_ids: dict[str, str] = {}  # sid -> user_id
 

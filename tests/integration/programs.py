@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from aiohttp import web
 
-from cloud_service import player_launcher, server, sessions
+from cloud_service import player_launcher, server, user_sessions
 from common import cloud_connection, session_checks, session_member
 from robot import client as robot_client
 from user import client as user_client
@@ -22,7 +22,7 @@ LIMIT = 1.0  # seconds; 10 in the real programs
 def shorten_limits() -> None:
     for module in (session_member, session_checks):
         module.SESSION_TIMEOUT = LIMIT
-    sessions.CHECK_INTERVAL = 0.1
+    user_sessions.CHECK_INTERVAL = 0.1
     cloud_connection.HANDSHAKE_TIMEOUT = 0.5
     cloud_connection.HEARTBEAT_INTERVAL = 0.2
     cloud_connection.HEARTBEAT_REPLY_TIMEOUT = 0.5

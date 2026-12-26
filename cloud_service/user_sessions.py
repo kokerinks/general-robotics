@@ -107,7 +107,7 @@ class UserSessions:
             case {
                 "session_id": str(session_id),
                 "hears": list(hears),
-                "started": bool(started),
+                "working": bool(working),
             }:
                 session = self._find_joined(role, name, session_id)
             case _:
@@ -123,7 +123,7 @@ class UserSessions:
             log.info("%s is back in its session", name)
         if session.checks:
             session.checks.record(role, hears)
-            if not started:
+            if not working:
                 self._repeat_ready(session, member)
         return True
 

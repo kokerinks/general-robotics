@@ -82,7 +82,7 @@ class SessionMember:
         return True
 
     async def _session_ready(self, robot_id: str) -> None:
-        """Start working. The cloud repeats this until our heartbeats say we have."""
+        """Start working. The cloud repeats this until our heartbeats say we are."""
         if not self._pubsub or self._working:
             return
         log.info("session ready: user, %s and player are connected", robot_id)
@@ -103,7 +103,7 @@ class SessionMember:
         return {
             "session_id": self._session_id,
             "hears": heard_peers(self._role, topics),
-            "started": self._working is not None,
+            "working": self._working is not None,
         }
 
     async def _heartbeat_reply(self, sent: dict | None, still_on: bool) -> None:

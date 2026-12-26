@@ -12,11 +12,11 @@ import socketio
 from aiohttp import web
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
-from cloud_service.registry import ReplacedError, RobotRegistry
+from cloud_service.robot_registry import ReplacedError, RobotRegistry
 from cloud_service.sessions import ROBOTS, USERS, SessionError, Sessions
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
-# from heartbeats instead; see registry.py.
+# from heartbeats instead; see robot_registry.py.
 PING_INTERVAL = 2
 PING_TIMEOUT = 4
 LOGIN_TIMEOUT = 5.0  # seconds to log in before the connection is closed

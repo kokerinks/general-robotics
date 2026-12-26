@@ -21,7 +21,7 @@ from common.pubsub import PubSub
 from robot import client as robot_client
 from user import client as user_client
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 CRASH = signal.SIGKILL
 FREEZE = signal.SIGSTOP
 
@@ -46,7 +46,7 @@ class Programs:
     def start(self, name: str) -> None:
         with open(self._folder / name, "w") as output:
             self._processes[name] = subprocess.Popen(
-                [sys.executable, "-m", "tests.programs", name]
+                [sys.executable, "-m", "tests.integration.programs", name]
                 + [str(argument) for argument in self._arguments[name]],
                 cwd=ROOT,
                 stdin=subprocess.PIPE,

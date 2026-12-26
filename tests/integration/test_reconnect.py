@@ -5,7 +5,7 @@ import socketio
 from aiohttp import web
 
 from cloud_service import server
-from cloud_service.registry import RobotRegistry
+from cloud_service.robot_registry import RobotRegistry
 from common.cloud_connection import CloudConnection
 from robot import client
 

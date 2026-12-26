@@ -51,21 +51,8 @@ Each program prints every message it receives. The player's output appears in te
 
 ## Assumptions
 
-Robots and users:
-
-- An admin registers users and robots, and copies each token to its owner.
-- Each robot has one owner. Only the owner can see it or connect to it.
-- A robot can run our Python program (e.g. an onboard Linux computer).
-- If two copies of a robot run with the same ID, the newest one is the real one.
-
-Sessions:
-
-- The "player" is the pub/sub server that the cloud starts for each user-robot connection. It runs as its own process.
-- A user connects to one robot at a time, and a robot accepts one user at a time.
+- Each robot has one owner, and only the owner can connect to it. An admin registers both.
+- A session is one user, one robot and one player. A user or robot can only be in one session at a time.
 - The user, robot and player can reach each other directly over the network.
-- The sensor measures the distance in cm to whatever is in front of the robot. Below 10 cm, a collision is likely, so the player marks the reading as `too close`.
-- The player only warns. The user decides whether to stop the robot.
-
-Deployment:
-
-- There is one cloud server, so SQLite and in-memory robot status are enough. Several servers would need a shared database (e.g. PostgreSQL) and a shared store for status (e.g. Redis).
+- The sensor measures the distance in cm to the nearest obstacle. Below 10 cm is `too close`. The player only warns; the user decides what to do.
+- There is one cloud server, so SQLite and in-memory robot status are enough.

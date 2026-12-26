@@ -7,7 +7,7 @@ from aiohttp import web
 from cloud_service import server
 from cloud_service.registry import RobotRegistry
 from common.cloud_connection import CloudConnection
-from robot import robot
+from robot import client
 
 
 @pytest.mark.parametrize("old_loses_network", [False, True])
@@ -18,7 +18,7 @@ def test_replaced_robot_stops_and_stays_out(monkeypatch, tmp_path, old_loses_net
         connections.append(CloudConnection(*args))
         return connections[-1]
 
-    monkeypatch.setattr(robot, "CloudConnection", create_connection)
+    monkeypatch.setattr(client, "CloudConnection", create_connection)
     monkeypatch.setattr(server, "registry", RobotRegistry())
     monkeypatch.setattr(server, "robot_ids", {})
     app = server.create_app(tmp_path / "cloud.db")
@@ -35,7 +35,7 @@ async def check_replacement(
     await web.TCPSite(runner, "127.0.0.1", 0).start()
     url = f"http://127.0.0.1:{runner.addresses[0][1]}"
 
-    old = asyncio.create_task(robot.run("r1", token, url))
+    old = asyncio.create_task(client.run("r1", token, url))
     new = socketio.AsyncClient()
     try:
         while not (connections and connections[0]._sio.connected):

@@ -80,7 +80,7 @@ def list_robots(cloud: dict, **kwargs) -> subprocess.CompletedProcess:
 
 def test_robot_and_user_connect_with_trusted_certificate(cloud):
     robot = subprocess.Popen(
-        **command(cloud, "robot.robot", "r1", cert=cloud["cert"])
+        **command(cloud, "robot.client", "r1", cert=cloud["cert"])
     )
 
     def robot_is_online() -> None:
@@ -108,7 +108,7 @@ def test_cloud_does_not_answer_plain_http(cloud):
 
 
 @pytest.mark.parametrize(
-    "module, argument", [("robot.robot", "r1"), ("user.cli", "list")]
+    "module, argument", [("robot.client", "r1"), ("user.cli", "list")]
 )
 def test_clients_refuse_to_send_tokens_unencrypted(cloud, module, argument):
     result = subprocess.run(

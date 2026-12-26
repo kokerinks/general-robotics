@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import socketio
@@ -21,7 +21,7 @@ class CloudConnection:
         self._auth = auth
         self._namespace = namespace
         self._heartbeats: asyncio.Task | None = None
-        self.on_disconnect: Callable[[], None] = lambda: None
+        self.on_disconnect: Callable[[], Awaitable[None]] | None = None
         # Retries use exponential backoff with jitter: about 0.5s, 1s, 2s, 4s, then 5s.
         self._sio = socketio.AsyncClient(
             reconnection_delay=0.5,
@@ -75,7 +75,8 @@ class CloudConnection:
 
     async def _disconnected(self, reason: str) -> None:
         log.warning("disconnected: %s", reason)
-        self.on_disconnect()
+        if self.on_disconnect:
+            await self.on_disconnect()
 
     async def _send_heartbeats(self) -> None:
         while True:

@@ -42,8 +42,8 @@ class Sessions:
         for other in self._sessions:
             if other.robot_id == robot_id:
                 raise SessionError(f"{robot_id} is already in use")
-            if other.user_id == user_id:
-                raise SessionError(f"you are already connected to {other.robot_id}")
+            if other.user_sid == user_sid:
+                raise SessionError("each session needs its own connection")
         session = Session(robot_id, robot_sid, user_id, user_sid)
         self._sessions.append(session)
         session.setup = asyncio.create_task(self._set_up(session))
@@ -66,7 +66,11 @@ class Sessions:
 
     async def _set_up(self, session: Session) -> None:
         session.player = await PlayerLauncher.start(session.robot_id)
-        details = {"robot_id": session.robot_id, "player": session.player.address}
+        details = {
+            "robot_id": session.robot_id,
+            "user_id": session.user_id,
+            "player": session.player.address,
+        }
         robot_address, user_address = await asyncio.gather(
             self._call_robot(session, "open_pubsub", details),
             self._call_user(session, "open_pubsub", details),

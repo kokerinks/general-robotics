@@ -28,15 +28,19 @@ chmod 600 cloud_service/key.pem
 .venv/bin/python -m cloud_service.register user alice
 .venv/bin/python -m cloud_service.register robot robot-1 --owner alice
 
-.venv/bin/python -m cloud_service.server                          # terminal 1
+.venv/bin/python -m cloud_service.server                           # terminal 1
 
-export SSL_CERT_FILE=cloud_service/cert.pem                       # terminals 2 and 3
-ROBOT_TOKEN=<robot token> .venv/bin/python -m robot.robot robot-1 # terminal 2
-USER_TOKEN=<user token> .venv/bin/python -m user.cli list         # terminal 3
+export SSL_CERT_FILE=cloud_service/cert.pem                        # terminals 2 and 3
+ROBOT_TOKEN=<robot token> .venv/bin/python -m robot.client robot-1 # terminal 2
+USER_TOKEN=<user token> .venv/bin/python -m user.cli list          # terminal 3
 USER_TOKEN=<user token> .venv/bin/python -m user.cli connect robot-1
 ```
 
 `SSL_CERT_FILE` makes the robot and user trust the development certificate.
+
+Once `connect` says the session is ready, type `forward`, `backward`, `left`, `right`, `stop` or `reset` and press Enter. Ctrl-C ends the session. The robot is a fake [JetBot](https://github.com/NVIDIA-AI-IOT/jetbot) with the same methods as the real one.
+
+Each program prints every message it receives. The player's output appears in terminal 1, labelled with its robot's ID.
 
 ## Testing
 
@@ -44,3 +48,11 @@ USER_TOKEN=<user token> .venv/bin/python -m user.cli connect robot-1
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 ```
+
+## Assumptions
+
+- Each robot has one owner, and only the owner can connect to it. An admin registers both.
+- A session is one user, one robot and one player. A robot can only be in one session at a time, but a user can have several, one per robot.
+- The user, robot and player can reach each other directly over the network.
+- The sensor measures the distance in cm to the nearest obstacle. Below 10 cm is `too close`. The player only warns, but at 5 cm the robot stops by itself and then only accepts `reset`, which puts it back at its starting distance.
+- There is one cloud server, so SQLite and in-memory robot status are enough.

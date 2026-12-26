@@ -55,9 +55,9 @@ class CloudConnection:
             )
         self._heartbeats = asyncio.create_task(self._send_heartbeats())
 
-    async def wait(self) -> None:
+    async def wait_until_closed(self) -> None:
         """Return once the cloud replaces us or refuses to let us reconnect."""
-        # Shielded, because cancelling wait() would cut the connection without
+        # Shielded, because cancelling _sio.wait() would cut the connection without
         # telling the cloud that we quit.
         await asyncio.shield(self._sio.wait())
 

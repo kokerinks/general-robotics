@@ -40,7 +40,7 @@ async def run(robot_id: str, token: str, url: str) -> None:
     member = SessionMember(cloud, "robot", lambda pubsub: work(robot, pubsub))
     try:
         await cloud.connect()
-        await cloud.wait()
+        await cloud.wait_until_closed()
     finally:
         await member.close("the robot stopped")
         await cloud.close()

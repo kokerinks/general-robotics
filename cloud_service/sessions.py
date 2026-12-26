@@ -64,10 +64,10 @@ class Sessions:
         session.setup = asyncio.create_task(self._set_up(session))
         await asyncio.wait({session.setup}, timeout=SETUP_TIMEOUT)
         if not session.setup.done():
-            await self._end(session, "setting up the session took too long")
+            await self._end_session(session, "setting up the session took too long")
         elif not session.setup.cancelled() and (error := session.setup.exception()):
             log.error("session for %s failed", robot_id, exc_info=error)
-            await self._end(session, "the session could not be set up")
+            await self._end_session(session, "the session could not be set up")
         if session.end_reason:
             raise SessionError(session.end_reason)
         log.info("session started: %s and %s", user_id, robot_id)
@@ -77,7 +77,7 @@ class Sessions:
         """End the session that this connection belongs to, if any."""
         session, member = self._find(sid)
         if session:
-            await self._end(session, f"{member.name} disconnected")
+            await self._end_session(session, f"{member.name} disconnected")
 
     async def connection_lost(self, sid: str) -> None:
         """Give a robot or user some time to reconnect before ending its session."""
@@ -85,13 +85,13 @@ class Sessions:
         if not session:
             return
         if not session.setup.done():
-            await self._end(session, f"{member.name} disconnected")
+            await self._end_session(session, f"{member.name} disconnected")
             return
         member.sid = None
         member.timeout = asyncio.get_running_loop().call_later(
             RECONNECT_TIMEOUT,
             self._sio.start_background_task,
-            self._end,
+            self._end_session,
             session,
             f"{member.name} did not reconnect in time",
         )
@@ -104,7 +104,7 @@ class Sessions:
             if session.id == session_id:
                 return self._resume(session, session.robot, sid)
             if session.robot.sid != sid:
-                await self._end(session, f"{robot_id} restarted")
+                await self._end_session(session, f"{robot_id} restarted")
         return False
 
     async def resume_user(self, user_id: str, sid: str, session_id: object) -> bool:
@@ -134,11 +134,11 @@ class Sessions:
         for session in list(self._sessions):
             if (session.robot.name, session.user.name) == (robot_id, user_id):
                 if session.user.sid is None:
-                    await self._end(session, f"{user_id} started a new session")
+                    await self._end_session(session, f"{user_id} started a new session")
 
     async def _end_when_player_exits(self, session: Session) -> None:
         await session.player.wait_for_exit()
-        await self._end(session, "the player stopped unexpectedly")
+        await self._end_session(session, "the player stopped unexpectedly")
 
     async def _set_up(self, session: Session) -> None:
         session.player = await PlayerLauncher.start(session.robot.name)
@@ -159,7 +159,7 @@ class Sessions:
         )
         await self._tell_both(session, "session_ready", session.robot.name)
 
-    async def _end(self, session: Session, reason: str) -> None:
+    async def _end_session(self, session: Session, reason: str) -> None:
         if session.end_reason:
             return
         session.end_reason = reason

@@ -39,6 +39,12 @@ class RobotRegistry:
         robot.last_heartbeat = self._clock()
         return old_connection_id
 
+    def online_connection(self, robot_id: str) -> str | None:
+        """Return the robot's connection, or None if it is offline."""
+        robot = self._robots.get(robot_id, Robot())
+        online = self._status(robot, self._clock()) == "online"
+        return robot.connection_id if online else None
+
     def heartbeat(self, robot_id: str, connection_id: str) -> None:
         robot = self._robots.get(robot_id)
         if robot and robot.connection_id == connection_id:

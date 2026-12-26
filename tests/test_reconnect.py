@@ -1,28 +1,34 @@
 import asyncio
-import importlib
 
 import pytest
 import socketio
 from aiohttp import web
 
-import robot
-import server
-from registry import RobotRegistry
+from cloud_service import server
+from cloud_service.registry import RobotRegistry
+from common.cloud_connection import CloudConnection
+from robot import robot
 
 
 @pytest.mark.parametrize("old_loses_network", [False, True])
 def test_replaced_robot_stops_and_stays_out(monkeypatch, tmp_path, old_loses_network):
-    importlib.reload(robot)  # a Socket.IO client cannot be reused after it stops
+    connections = []
+
+    def create_connection(*args) -> CloudConnection:
+        connections.append(CloudConnection(*args))
+        return connections[-1]
+
+    monkeypatch.setattr(robot, "CloudConnection", create_connection)
     monkeypatch.setattr(server, "registry", RobotRegistry())
     monkeypatch.setattr(server, "robot_ids", {})
     app = server.create_app(tmp_path / "cloud.db")
     server.credentials.add_user("alice")
     token = server.credentials.add_robot("r1", owner="alice")
-    asyncio.run(asyncio.wait_for(check_replacement(app, token, old_loses_network), timeout=10))
+    asyncio.run(asyncio.wait_for(check_replacement(app, token, connections, old_loses_network), 10))
 
 
 async def check_replacement(
-    app: web.Application, token: str, old_loses_network: bool
+    app: web.Application, token: str, connections: list, old_loses_network: bool
 ) -> None:
     runner = web.AppRunner(app, shutdown_timeout=1)
     await runner.setup()
@@ -32,10 +38,10 @@ async def check_replacement(
     old = asyncio.create_task(robot.run("r1", token, url))
     new = socketio.AsyncClient()
     try:
-        while not robot.sio.connected:
+        while not (connections and connections[0]._sio.connected):
             await asyncio.sleep(0.01)
         if old_loses_network:
-            await robot.sio.eio.ws.close()
+            await connections[0]._sio.eio.ws.close()
         await new.connect(
             url,
             auth={"robot_id": "r1", "token": token, "instance_id": "new"},

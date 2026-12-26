@@ -1,0 +1,52 @@
+"""Starts and stops a player process."""
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+from typing import Any, Self
+
+ROOT = Path(__file__).parent.parent
+STOP_TIMEOUT = 3.0  # seconds to let a player stop by itself before killing it
+
+
+class PlayerLauncher:
+    def __init__(self, process: asyncio.subprocess.Process) -> None:
+        self._process = process
+        self.address = ""
+
+    @classmethod
+    async def start(cls, robot_id: str) -> Self:
+        process = await asyncio.create_subprocess_exec(
+            *(sys.executable, "-m", "cloud_service.player", "--", robot_id),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            cwd=ROOT,
+            start_new_session=True,  # Ctrl-C in the cloud's terminal must not reach it
+        )
+        player = cls(process)
+        try:
+            player.address = await player._read()
+        except BaseException:
+            await player.stop()
+            raise
+        return player
+
+    async def connect(self, addresses: list[str]) -> None:
+        """Connect to the robot and user, and wait until they connect back."""
+        self._process.stdin.write(json.dumps(addresses).encode() + b"\n")
+        await self._read()
+
+    async def stop(self) -> None:
+        self._process.stdin.close()
+        try:
+            await asyncio.wait_for(self._process.wait(), STOP_TIMEOUT)
+        except TimeoutError:
+            self._process.kill()
+            await self._process.wait()
+
+    async def _read(self) -> Any:
+        line = await self._process.stdout.readline()
+        if not line:
+            raise ChildProcessError("the player stopped unexpectedly")
+        return json.loads(line)

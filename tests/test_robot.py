@@ -1,16 +1,15 @@
 import asyncio
-import importlib
 
 import socketio
 from aiohttp import web
 
-import robot
+from common import cloud_connection
+from robot import robot
 
 
 def test_robot_reconnects_when_heartbeats_get_no_reply(monkeypatch):
-    importlib.reload(robot)  # a Socket.IO client cannot be reused after it stops
-    monkeypatch.setattr(robot, "HEARTBEAT_INTERVAL", 0.1)
-    monkeypatch.setattr(robot, "HEARTBEAT_REPLY_TIMEOUT", 0.2)
+    monkeypatch.setattr(cloud_connection, "HEARTBEAT_INTERVAL", 0.1)
+    monkeypatch.setattr(cloud_connection, "HEARTBEAT_REPLY_TIMEOUT", 0.2)
     asyncio.run(asyncio.wait_for(check_reconnect(), timeout=10))
 
 

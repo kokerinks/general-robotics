@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from credentials import Credentials
+from cloud_service.credentials import Credentials
 
 ROOT = Path(__file__).parent.parent
 
@@ -39,8 +39,9 @@ def cloud(tmp_path_factory):
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     process = subprocess.Popen(
-        [sys.executable, ROOT / "cloud_service/server.py", "--port", str(port)]
-        + ["--database", folder / "cloud.db", "--cert", cert, "--key", key]
+        [sys.executable, "-m", "cloud_service.server", "--port", str(port)]
+        + ["--database", folder / "cloud.db", "--cert", cert, "--key", key],
+        cwd=ROOT,
     )
     try:
         wait_until(lambda: socket.create_connection(("127.0.0.1", port)).close())
@@ -61,24 +62,25 @@ def wait_until(check) -> None:
             time.sleep(0.1)
 
 
-def command(cloud: dict, script: str, *args: str, cert: Path, scheme="https") -> dict:
+def command(cloud: dict, module: str, *args: str, cert: Path, scheme="https") -> dict:
     return {
-        "args": [sys.executable, ROOT / script, "--url"]
+        "args": [sys.executable, "-m", module, "--url"]
         + [f"{scheme}://{cloud['address']}", *args],
         "env": {**os.environ, **cloud["tokens"], "SSL_CERT_FILE": str(cert)},
         "text": True,
+        "cwd": ROOT,
     }
 
 
 def list_robots(cloud: dict, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(
-        **command(cloud, "user/cli.py", "list", **kwargs), capture_output=True
+        **command(cloud, "user.cli", "list", **kwargs), capture_output=True
     )
 
 
 def test_robot_and_user_connect_with_trusted_certificate(cloud):
     robot = subprocess.Popen(
-        **command(cloud, "robot/robot.py", "r1", cert=cloud["cert"])
+        **command(cloud, "robot.robot", "r1", cert=cloud["cert"])
     )
 
     def robot_is_online() -> None:
@@ -106,11 +108,11 @@ def test_cloud_does_not_answer_plain_http(cloud):
 
 
 @pytest.mark.parametrize(
-    "script, argument", [("robot/robot.py", "r1"), ("user/cli.py", "list")]
+    "module, argument", [("robot.robot", "r1"), ("user.cli", "list")]
 )
-def test_clients_refuse_to_send_tokens_unencrypted(cloud, script, argument):
+def test_clients_refuse_to_send_tokens_unencrypted(cloud, module, argument):
     result = subprocess.run(
-        **command(cloud, script, argument, cert=cloud["cert"], scheme="http"),
+        **command(cloud, module, argument, cert=cloud["cert"], scheme="http"),
         capture_output=True,
     )
     assert result.returncode == 2

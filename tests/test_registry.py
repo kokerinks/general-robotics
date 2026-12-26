@@ -1,6 +1,6 @@
 import pytest
 
-from registry import HEARTBEAT_TIMEOUT, ReplacedError, RobotRegistry
+from cloud_service.registry import HEARTBEAT_TIMEOUT, ReplacedError, RobotRegistry
 
 
 class FakeClock:

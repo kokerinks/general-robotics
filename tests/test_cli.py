@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-import cli
+from user import cli
 
 ONLINE = {"robot_id": "r1", "status": "online", "seconds_since_heartbeat": 1.0}
 OFFLINE = {"robot_id": "r2", "status": "offline", "seconds_since_heartbeat": 9.0}

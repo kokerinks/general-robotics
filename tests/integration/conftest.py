@@ -33,6 +33,14 @@ def run_cloud(monkeypatch, tmp_path):
 
         def create_connection(*args, namespace: str = "/") -> CloudConnection:
             connection = CloudConnection(*args, namespace=namespace)
+            call = connection.call
+
+            async def recorded_call(event: str, *args, **kwargs) -> object:
+                reply = await call(event, *args, **kwargs)
+                running.replies.append(event)
+                return reply
+
+            connection.call = recorded_call
             running.connections[namespace] = connection
             return connection
 

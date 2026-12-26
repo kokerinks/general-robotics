@@ -39,6 +39,7 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
         session = server.sessions._sessions[0]
+        await until(lambda: caplog.text.count("session ready: ") == 2)
         await drop(cloud, namespace)
         await until(lambda: "is back in its session" in caplog.text)
 
@@ -61,6 +62,8 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
 def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reason):
     monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0.3)
     monkeypatch.setattr(session_member, "SESSION_TIMEOUT", 0.3)
+    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
+    monkeypatch.setattr(user_client, "STATUS_INTERVAL", 0.05)
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
@@ -73,12 +76,13 @@ def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reaso
 
 
 def test_returning_after_the_session_ended_closes_it(run_cloud, monkeypatch):
-    monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0)
-
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
+        session = server.sessions._sessions[0]
         await drop(cloud, USERS)
+        await until(lambda: session.user.sid is None)
+        monkeypatch.setattr(session_checks, "SESSION_TIMEOUT", 0)
         assert await user == "it ended while we were disconnected"
 
     run_cloud(check)

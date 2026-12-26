@@ -17,7 +17,6 @@ from common.session_member import SessionMember
 from common.timings import USER_TIMEOUT
 from robot.simulated_robot import SimulatedRobot
 
-SENSOR_INTERVAL = 1.0  # seconds between readings
 COMMANDS = {  # command -> status to report
     "forward": "moving forward",
     "backward": "moving backward",
@@ -39,7 +38,11 @@ async def run(robot_id: str, token: str, url: str) -> None:
     }
     cloud = CloudConnection(url, auth)
     robot = SimulatedRobot()
-    member = SessionMember(cloud, "robot", lambda pubsub: work(robot, pubsub))
+
+    async def work_in_session(pubsub: PubSub) -> None:
+        await work(robot, pubsub, (await cloud.timings()).sensor_interval)
+
+    member = SessionMember(cloud, "robot", work_in_session)
     try:
         await cloud.connect()
         await cloud.wait_until_closed()
@@ -48,23 +51,27 @@ async def run(robot_id: str, token: str, url: str) -> None:
         await cloud.close()
 
 
-async def work(robot: SimulatedRobot, pubsub: PubSub) -> None:
+async def work(
+    robot: SimulatedRobot, pubsub: PubSub, sensor_interval: float
+) -> None:
     """Send readings and follow commands until the session ends."""
     try:
         await pubsub.publish_status("ready")
         async with asyncio.TaskGroup() as tasks:
-            tasks.create_task(send_readings(robot, pubsub))
+            tasks.create_task(send_readings(robot, pubsub, sensor_interval))
             tasks.create_task(follow_commands(robot, pubsub))
     finally:
         robot.stop()
 
 
-async def send_readings(robot: SimulatedRobot, pubsub: PubSub) -> None:
+async def send_readings(
+    robot: SimulatedRobot, pubsub: PubSub, interval: float
+) -> None:
     while True:
         await pubsub.publish("sensor", {"state": robot.distance})
-        await asyncio.sleep(SENSOR_INTERVAL)
+        await asyncio.sleep(interval)
         was_locked = robot.locked
-        robot.advance(SENSOR_INTERVAL)
+        robot.advance(interval)
         if robot.locked and not was_locked:
             log.warning("emergency stop: too close")
             await pubsub.publish_status("emergency stop: too close")

@@ -16,12 +16,14 @@ from prompt_toolkit.patch_stdout import patch_stdout
 
 from user.client import RefusedError, connect_to_robot
 
+LIST_TIMEOUT = 5.0  # seconds for the cloud to reply with the list of robots
+
 
 def list_robots(url: str, token: str, show_all: bool) -> None:
     request = urllib.request.Request(
         f"{url}/robots", headers={"Authorization": f"Bearer {token}"}
     )
-    with urllib.request.urlopen(request, timeout=5) as response:
+    with urllib.request.urlopen(request, timeout=LIST_TIMEOUT) as response:
         robots = json.load(response)
     if not robots:
         print("You have no registered robots.")

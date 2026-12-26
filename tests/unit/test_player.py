@@ -7,4 +7,5 @@ from cloud_service.player import process
     "distance, status", [(25.5, "normal"), (10, "normal"), (9.9, "too close")]
 )
 def test_player_warns_when_the_robot_is_too_close(distance, status):
-    assert process({"state": distance}) == {"state": distance, "status": status}
+    processed = process({"state": distance}, safe_distance=10)
+    assert processed == {"state": distance, "status": status}

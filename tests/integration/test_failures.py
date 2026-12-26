@@ -217,9 +217,13 @@ def links(monkeypatch, timings):
     monkeypatch.setattr(
         user_sessions.PlayerLauncher, "connect", connect_player_through_relays
     )
-    timings.update(heartbeat_interval=0.2, status_interval=0.1, session_timeout=1.0)
+    timings.update(
+        heartbeat_interval=0.2,
+        status_interval=0.1,
+        sensor_interval=0.1,
+        session_timeout=1.0,
+    )
     monkeypatch.setattr(user_sessions, "CHECK_INTERVAL", 0.1)
-    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.1)
     monkeypatch.setattr(robot_client, "USER_TIMEOUT", 0.5)
     return relays
 

@@ -8,11 +8,11 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
 
+from cloud_service.settings import read_safe_distance
 from common.pubsub import PubSub
-
-SAFE_DISTANCE = 10  # cm; anything closer risks a collision
 
 log = logging.getLogger("player")
 
@@ -21,7 +21,7 @@ def reply(message: object) -> None:
     print(json.dumps(message), flush=True)
 
 
-async def run(robot_id: str) -> None:
+async def run(robot_id: str, safe_distance: float) -> None:
     pubsub = PubSub("player", robot_id, name="player")
     working: asyncio.Task | None = None
     try:
@@ -30,7 +30,7 @@ async def run(robot_id: str) -> None:
         while line := await asyncio.to_thread(sys.stdin.readline):
             for endpoint in json.loads(line):
                 pubsub.connect(endpoint)
-            working = asyncio.create_task(work(pubsub))
+            working = asyncio.create_task(work(pubsub, safe_distance))
     finally:
         if working:
             working.cancel()
@@ -38,7 +38,7 @@ async def run(robot_id: str) -> None:
         log.info("stopped")
 
 
-async def work(pubsub: PubSub) -> None:
+async def work(pubsub: PubSub, safe_distance: float) -> None:
     try:
         await pubsub.wait_for_peers()
         log.info("connected to the robot and user")
@@ -47,13 +47,13 @@ async def work(pubsub: PubSub) -> None:
         while True:
             topic, message = await pubsub.receive()
             if topic == "sensor":
-                await pubsub.publish("processed", process(message))
+                await pubsub.publish("processed", process(message, safe_distance))
     except Exception:
         log.exception("stopped working because of an error")
 
 
-def process(reading: dict) -> dict:
-    status = "too close" if reading["state"] < SAFE_DISTANCE else "normal"
+def process(reading: dict, safe_distance: float) -> dict:
+    status = "too close" if reading["state"] < safe_distance else "normal"
     return {**reading, "status": status}
 
 
@@ -64,7 +64,7 @@ def main() -> None:
     # Players share the cloud's terminal, so label each line with the robot.
     label = f"player {args.robot_id}".replace("%", "%%")
     logging.basicConfig(level=logging.INFO, format=f"%(asctime)s {label}: %(message)s")
-    asyncio.run(run(args.robot_id))
+    asyncio.run(run(args.robot_id, read_safe_distance(os.environ)))
 
 
 if __name__ == "__main__":

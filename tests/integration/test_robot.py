@@ -4,7 +4,7 @@ from dataclasses import asdict, replace
 import socketio
 from aiohttp import web
 
-from cloud_service.timings import DEFAULTS
+from cloud_service.settings import DEFAULT_TIMINGS
 from robot import client
 
 
@@ -16,7 +16,7 @@ async def check_reconnect() -> None:
     cloud = socketio.AsyncServer(async_mode="aiohttp")
     connections = []
     replied = asyncio.Event()
-    timings = replace(DEFAULTS, heartbeat_interval=0.1, heartbeat_reply_timeout=0.2)
+    timings = replace(DEFAULT_TIMINGS, heartbeat_interval=0.1, heartbeat_reply_timeout=0.2)
     timings_sent = 0
 
     @cloud.event

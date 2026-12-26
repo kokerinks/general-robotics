@@ -5,7 +5,7 @@ import socketio
 from aiohttp import web
 
 from cloud_service import server
-from cloud_service.timings import DEFAULTS
+from cloud_service.settings import DEFAULT_TIMINGS
 from common.cloud_connection import CloudConnection
 from robot import client
 
@@ -20,7 +20,7 @@ def test_replaced_robot_stops_and_stays_out(monkeypatch, tmp_path, old_loses_net
 
     monkeypatch.setattr(client, "CloudConnection", create_connection)
     monkeypatch.setattr(server, "robot_ids", {})
-    app = server.create_app(tmp_path / "cloud.db", DEFAULTS)
+    app = server.create_app(tmp_path / "cloud.db", DEFAULT_TIMINGS)
     server.credentials.add_user("alice")
     token = server.credentials.add_robot("r1", owner="alice")
     asyncio.run(asyncio.wait_for(check_replacement(app, token, connections, old_loses_network), 10))

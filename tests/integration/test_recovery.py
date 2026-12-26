@@ -56,11 +56,8 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
         (USERS, "lost the cloud and could not reconnect within 0.3 seconds"),
     ],
 )
-def test_session_ends_after_a_long_drop(
-    run_cloud, monkeypatch, timings, namespace, reason
-):
-    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
-    timings.update(session_timeout=0.3, status_interval=0.05)
+def test_session_ends_after_a_long_drop(run_cloud, timings, namespace, reason):
+    timings.update(session_timeout=0.3, status_interval=0.05, sensor_interval=0.05)
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
@@ -179,8 +176,7 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
 
 @pytest.fixture
 def short_silence(monkeypatch, timings):
-    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.05)
-    timings.update(session_timeout=0.6, status_interval=0.05)
+    timings.update(session_timeout=0.6, status_interval=0.05, sensor_interval=0.05)
     monkeypatch.setattr("cloud_service.player_launcher.STOP_TIMEOUT", 0.3)
 
 
@@ -195,6 +191,12 @@ def short_silence(monkeypatch, timings):
 def test_session_ends_when_a_peer_goes_silent(
     run_cloud, short_silence, monkeypatch, silent, reason
 ):
+    publish = robot_client.PubSub.publish
+
+    async def publish_no_readings(self, topic: str, *args, **kwargs) -> None:
+        if topic != "sensor":
+            await publish(self, topic, *args, **kwargs)
+
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
@@ -204,7 +206,7 @@ def test_session_ends_when_a_peer_goes_silent(
         if silent == "user":
             cloud.typed.put_nowait("starve")
         elif silent == "robot":
-            monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 60)
+            monkeypatch.setattr(robot_client.PubSub, "publish", publish_no_readings)
         else:
             process = server.sessions._sessions[0].player._process
             process.send_signal(signal.SIGSTOP)

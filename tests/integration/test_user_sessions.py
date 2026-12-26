@@ -94,10 +94,10 @@ def test_failed_setup_leaves_nothing_behind(run_cloud, monkeypatch):
 
 
 def test_readings_and_commands_flow_between_everyone(
-    run_cloud, monkeypatch, caplog, capfd
+    run_cloud, monkeypatch, caplog, capfd, timings
 ):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(robot_client, "SENSOR_INTERVAL", 0.02)
+    timings["sensor_interval"] = 0.02
     monkeypatch.setattr("robot.simulated_robot.FULL_SPEED", 100.0)
 
     async def received(message: str) -> None:

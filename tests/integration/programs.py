@@ -13,16 +13,17 @@ from types import SimpleNamespace
 from aiohttp import web
 
 from cloud_service import player_launcher, server, user_sessions
-from cloud_service.timings import DEFAULTS
+from cloud_service.settings import DEFAULT_TIMINGS
 from common import cloud_connection
 from robot import client as robot_client
 from user import client as user_client
 
 TIMINGS = replace(
-    DEFAULTS,
+    DEFAULT_TIMINGS,
     heartbeat_interval=0.2,
     heartbeat_reply_timeout=0.5,
     status_interval=0.1,
+    sensor_interval=0.1,
     session_timeout=1.0,
 )
 
@@ -30,7 +31,6 @@ TIMINGS = replace(
 def shorten_limits() -> None:
     user_sessions.CHECK_INTERVAL = 0.1
     cloud_connection.HANDSHAKE_TIMEOUT = 0.5
-    robot_client.SENSOR_INTERVAL = 0.1
     robot_client.USER_TIMEOUT = 0.5
     player_launcher.STOP_TIMEOUT = 0.3
     server.sio.eio.ping_interval = 0.2

@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 from cloud_service.robot_registry import ReplacedError, RobotRegistry
-from cloud_service.timings import read_timings
+from cloud_service.settings import read_safe_distance, read_timings
 from cloud_service.user_sessions import ROBOTS, USERS, SessionError, UserSessions
 from common.timings import Timings
 
@@ -210,6 +210,7 @@ def main() -> None:
     argparse.ArgumentParser(description=__doc__).parse_args()  # takes no options
     try:
         chosen_timings = read_timings(os.environ)
+        read_safe_distance(os.environ)  # players use it, but a mistake should show now
     except ValueError as error:
         sys.exit(f"error: {error}")
     cert = os.environ.get("CLOUD_CERT", HERE / "cert.pem")

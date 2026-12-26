@@ -15,6 +15,7 @@ class Timings:
     heartbeat_interval: float  # between heartbeats to the cloud
     heartbeat_reply_timeout: float  # without a reply before reconnecting
     status_interval: float  # between the user's updates to the robot
+    sensor_interval: float  # between the robot's readings
     session_timeout: float  # that a link can stay silent before the session ends
     setup_timeout: float  # for everyone in a session to connect to each other
     offline_timeout: float  # without a heartbeat before a robot is offline

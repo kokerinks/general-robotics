@@ -8,7 +8,7 @@ from aiohttp import web
 from helpers import Cloud, stop, until
 
 from cloud_service import server
-from cloud_service.timings import DEFAULTS
+from cloud_service.settings import DEFAULT_TIMINGS
 from common.cloud_connection import CloudConnection
 from robot import client as robot_client
 from user import client as user_client
@@ -27,7 +27,7 @@ def run_cloud(monkeypatch, tmp_path, timings):
 
     @asynccontextmanager
     async def cloud():
-        app = server.create_app(tmp_path / "cloud.db", replace(DEFAULTS, **timings))
+        app = server.create_app(tmp_path / "cloud.db", replace(DEFAULT_TIMINGS, **timings))
         runner = web.AppRunner(app, shutdown_timeout=1)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", 0).start()

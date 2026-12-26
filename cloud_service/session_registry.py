@@ -17,7 +17,7 @@ class SessionError(Exception):
     """A session is not allowed. The message is shown to the user."""
 
 
-class UserSessions:
+class SessionRegistry:
     """Starts sessions, and passes heartbeats and disconnects to the right one."""
 
     def __init__(self, sio: socketio.AsyncServer, timings: Timings) -> None:

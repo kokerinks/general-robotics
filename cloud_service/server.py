@@ -16,8 +16,8 @@ from dotenv import load_dotenv
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 from cloud_service.robot_registry import ReplacedError, RobotRegistry
+from cloud_service.session_registry import ROBOTS, USERS, SessionError, SessionRegistry
 from cloud_service.settings import read_safe_distance, read_timings
-from cloud_service.user_sessions import ROBOTS, USERS, SessionError, UserSessions
 from common.timings import Timings
 
 # Socket.IO pings each robot to clean up dead connections. Robot status comes
@@ -42,7 +42,7 @@ sio = socketio.AsyncServer(
 timings: Timings
 credentials: Credentials
 registry: RobotRegistry
-sessions: UserSessions
+sessions: SessionRegistry
 
 robot_ids: dict[str, str] = {}  # sid (Socket.IO's ID for one connection) -> robot_id
 user_ids: dict[str, str] = {}  # sid -> user_id
@@ -200,7 +200,7 @@ def create_app(database_path: Path, chosen_timings: Timings) -> web.Application:
     timings = chosen_timings
     credentials = Credentials(database_path)
     registry = RobotRegistry(timings.offline_timeout)
-    sessions = UserSessions(sio, timings)
+    sessions = SessionRegistry(sio, timings)
     app = web.Application(middlewares=[require_login])
     app.add_routes([web.get("/robots", list_robots)])
     sio.attach(app)

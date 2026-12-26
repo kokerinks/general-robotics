@@ -5,7 +5,7 @@ import pytest
 from helpers import Cloud, is_ready, stop, until
 
 from cloud_service import server, user_session
-from cloud_service.user_sessions import SessionError
+from cloud_service.session_registry import SessionError
 from robot import client as robot_client
 from user.client import StartError
 

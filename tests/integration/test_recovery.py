@@ -7,12 +7,12 @@ from dataclasses import replace
 import pytest
 from helpers import Cloud, stop, until
 
-from cloud_service import server, user_session, user_sessions
+from cloud_service import server, session_registry, user_session
 from robot import client as robot_client
 from user.client import StartError
 
-ROBOTS = user_sessions.ROBOTS
-USERS = user_sessions.USERS
+ROBOTS = session_registry.ROBOTS
+USERS = session_registry.USERS
 TRUE = shutil.which("true")
 
 

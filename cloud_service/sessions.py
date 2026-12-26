@@ -56,6 +56,7 @@ class Sessions:
         if session.end_reason:
             raise SessionError(session.end_reason)
         log.info("session started: %s and %s", user_id, robot_id)
+        self._sio.start_background_task(self._end_when_player_exits, session)
 
     async def end_for(self, sid: str, reason: str) -> None:
         """End the session that this connection belongs to, if any."""
@@ -63,6 +64,10 @@ class Sessions:
             if sid in (session.robot_sid, session.user_sid):
                 await self._end(session, reason)
                 return
+
+    async def _end_when_player_exits(self, session: Session) -> None:
+        await session.player.wait_for_exit()
+        await self._end(session, "the player stopped unexpectedly")
 
     async def _set_up(self, session: Session) -> None:
         session.player = await PlayerLauncher.start(session.robot_id)

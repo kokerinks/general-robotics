@@ -15,6 +15,7 @@ from common.session_member import SessionMember
 from robot.simulated_robot import SimulatedRobot
 
 SENSOR_INTERVAL = 1.0  # seconds between readings
+USER_TIMEOUT = 2.0  # seconds without hearing from the user before stopping
 COMMANDS = ("forward", "backward", "stop")
 
 log = logging.getLogger("robot")
@@ -57,7 +58,16 @@ async def send_readings(robot: SimulatedRobot, pubsub: PubSub) -> None:
 
 async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
     while True:
-        topic, message = await pubsub.receive()
+        try:
+            # Only the user sends regularly, so silence means the user is gone.
+            async with asyncio.timeout(USER_TIMEOUT):
+                topic, message = await pubsub.receive()
+        except TimeoutError:
+            if robot.movement != "stopped":
+                robot.stop()
+                log.warning("stopped: lost the user")
+                await pubsub.publish_status("stopped: lost the user")
+            continue
         if topic != "command":
             continue
         command = message["command"]

@@ -208,3 +208,37 @@ def test_readings_and_commands_flow_between_everyone(
     player_output = capfd.readouterr().err
     assert 'player r1: status    {"from": "alice", "status": "ready"}' in player_output
     assert 'player r1: sensor    {"state": 25.5}' in player_output
+
+
+def test_robot_stops_when_it_no_longer_hears_from_the_user(
+    run_cloud, monkeypatch, caplog
+):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(robot, "USER_TIMEOUT", 0.4)
+    monkeypatch.setattr(session, "STATUS_INTERVAL", 0.05)
+    typed = []
+
+    def read_input() -> asyncio.StreamReader:
+        typed.append(asyncio.StreamReader())
+        return typed[0]
+
+    monkeypatch.setattr(session, "read_input", read_input)
+
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        await cloud.start_session("r1")
+        await until(lambda: typed)
+        typed[0].feed_data(b"forward\n")
+        await until(lambda: "moving forward" in caplog.text)
+        await asyncio.sleep(1)
+        assert "lost the user" not in caplog.text
+
+        monkeypatch.setattr(session, "STATUS_INTERVAL", 60)
+        await until(lambda: "stopped: lost the user" in caplog.text)
+        assert is_ready()  # the session goes on
+
+        caplog.clear()
+        typed[0].feed_data(b"forward\n")
+        await until(lambda: '"status": "moving forward"' in caplog.text)
+
+    run_cloud(check)

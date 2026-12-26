@@ -54,16 +54,20 @@ class PubSub:
             [self._full_topic(topic), json.dumps(message).encode()]
         )
 
-    async def publish_status(self, status: str) -> None:
-        """Tell everyone what we are doing now."""
-        await self.publish("status", {"from": self._name, "status": status})
+    async def publish_status(self, status: str, repeat: bool = False) -> None:
+        """Tell everyone what we are doing now. Repeats are not printed."""
+        message = {"from": self._name, "status": status}
+        if repeat:
+            message["repeat"] = True
+        await self.publish("status", message)
 
     async def receive(self) -> tuple[str, dict]:
         """Wait for the next message, print it, and return its topic and content."""
         full_topic, content = await self._subscriber.recv_multipart()
         topic = full_topic.decode().rpartition("/")[2]
         message = json.loads(content)
-        log.info("%-9s %s", topic, json.dumps(message))
+        if not message.get("repeat"):
+            log.info("%-9s %s", topic, json.dumps(message))
         return topic, message
 
     def close(self) -> None:

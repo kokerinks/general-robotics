@@ -9,6 +9,8 @@ from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
 from common.session_member import SessionMember
 
+STATUS_INTERVAL = 1.0  # seconds; the robot stops if it does not hear from us
+
 
 class RefusedError(Exception):
     """The cloud refused to start a session."""
@@ -33,6 +35,7 @@ async def work(pubsub: PubSub) -> None:
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(send_commands(pubsub))
         tasks.create_task(print_messages(pubsub))
+        tasks.create_task(repeat_status(pubsub))
 
 
 async def send_commands(pubsub: PubSub) -> None:
@@ -44,6 +47,13 @@ async def send_commands(pubsub: PubSub) -> None:
 async def print_messages(pubsub: PubSub) -> None:
     while True:
         await pubsub.receive()  # prints the message
+
+
+async def repeat_status(pubsub: PubSub) -> None:
+    """Keep telling the robot that we are still here."""
+    while True:
+        await asyncio.sleep(STATUS_INTERVAL)
+        await pubsub.publish_status("ready", repeat=True)
 
 
 def read_input() -> asyncio.StreamReader:

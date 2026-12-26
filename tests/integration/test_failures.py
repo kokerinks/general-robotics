@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from helpers import Cloud, until
 
-from cloud_service import server, user_session
+from cloud_service import user_session
 from cloud_service.credentials import Credentials
 from common.pubsub import PubSub
 from robot import client as robot_client
@@ -256,7 +256,7 @@ def test_direct_link_breaks(run_cloud, links, caplog, sender, receiver, reason):
             await until(lambda: robot_said("stopped"))
             assert "lost the user" not in caplog.text
         assert await user == f"{reason} and could not reconnect within 1 seconds"
-        await until(lambda: not server.sessions._sessions)
+        await until(lambda: not cloud.server.sessions._sessions)
 
     def robot_said(message: str) -> bool:
         return ("robot", logging.INFO, message) in caplog.record_tuples

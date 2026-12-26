@@ -7,7 +7,7 @@ import pytest
 from aiohttp import web
 from helpers import Cloud, stop, until
 
-from cloud_service import server
+from cloud_service.server import CloudServer
 from cloud_service.settings import DEFAULT_TIMINGS
 from common.cloud_connection import CloudConnection
 from common.session_member import SessionMember
@@ -23,16 +23,13 @@ def timings() -> dict[str, float]:
 
 @pytest.fixture
 def run_cloud(monkeypatch, tmp_path, timings):
-    monkeypatch.setattr(server, "robot_ids", {})
-    monkeypatch.setattr(server, "user_ids", {})
-
     @asynccontextmanager
     async def cloud():
-        app = server.create_app(tmp_path / "cloud.db", replace(DEFAULT_TIMINGS, **timings))
-        runner = web.AppRunner(app, shutdown_timeout=1)
+        server = CloudServer(tmp_path / "cloud.db", replace(DEFAULT_TIMINGS, **timings))
+        runner = web.AppRunner(server.app, shutdown_timeout=1)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", 0).start()
-        running = Cloud(f"http://127.0.0.1:{runner.addresses[0][1]}")
+        running = Cloud(server, f"http://127.0.0.1:{runner.addresses[0][1]}")
         prompt = SimpleNamespace(prompt_async=lambda **_: running.typed.get())
         monkeypatch.setattr(user_client, "PromptSession", lambda text: prompt)
 

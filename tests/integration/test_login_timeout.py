@@ -34,9 +34,9 @@ def test_robot_and_user_stay_connected_after_logging_in(run_cloud, monkeypatch):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
-        connections = list(server.robot_ids), list(server.user_ids)
+        connections = list(cloud.server.robot_ids), list(cloud.server.user_ids)
         await asyncio.sleep(0.6)
         assert not user.done()
-        assert connections == (list(server.robot_ids), list(server.user_ids))
+        assert connections == (list(cloud.server.robot_ids), list(cloud.server.user_ids))
 
     run_cloud(check)

@@ -33,8 +33,8 @@ def shorten_limits() -> None:
     cloud_connection.HANDSHAKE_TIMEOUT = 0.5
     robot_client.USER_TIMEOUT = 0.5
     player_launcher.STOP_TIMEOUT = 0.3
-    server.sio.eio.ping_interval = 0.2
-    server.sio.eio.ping_timeout = 0.5
+    server.PING_INTERVAL = 0.2
+    server.PING_TIMEOUT = 0.5
 
 
 async def run_user(url: str, token: str, robot_id: str) -> None:
@@ -56,7 +56,7 @@ if __name__ == "__main__":
     shorten_limits()
     match sys.argv[1:]:
         case ["cloud", database, port]:
-            app = server.create_app(Path(database), TIMINGS)
+            app = server.CloudServer(Path(database), TIMINGS).app
             web.run_app(app, host="127.0.0.1", port=int(port), print=None)
         case ["robot", url, token, robot_id]:
             asyncio.run(robot_client.run(robot_id, token, url))

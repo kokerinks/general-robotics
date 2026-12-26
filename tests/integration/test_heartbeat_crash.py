@@ -3,7 +3,6 @@ import asyncio
 import pytest
 from helpers import Cloud, until
 
-from cloud_service import server
 
 
 class HeartbeatError(Exception):
@@ -27,7 +26,7 @@ def test_robot_stops_when_its_heartbeats_crash(run_cloud, caplog):
         with pytest.raises(HeartbeatError):
             await robot
         assert await user == "r1 disconnected"
-        await until(lambda: not server.registry.online_connection("r1"))
+        await until(lambda: not cloud.server.registry.online_connection("r1"))
         assert "sending heartbeats failed" in caplog.text
 
     run_cloud(check)
@@ -41,7 +40,7 @@ def test_user_stops_when_their_heartbeats_crash(run_cloud):
         with pytest.raises(HeartbeatError):
             await user
         assert not robot.done()
-        await until(lambda: not server.sessions._sessions)
+        await until(lambda: not cloud.server.sessions._sessions)
 
     run_cloud(check)
 

@@ -2,9 +2,9 @@ import asyncio
 import logging
 
 import pytest
-from helpers import Cloud, is_ready, stop, until
+from helpers import Cloud, stop, until
 
-from cloud_service import server, user_session
+from cloud_service import user_session
 from cloud_service.session_registry import SessionError
 from robot import client as robot_client
 from user.client import StartError
@@ -14,11 +14,11 @@ def test_user_robot_and_player_connect_until_the_user_quits(run_cloud):
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
-        player = server.sessions._sessions[0].player._process
+        player = cloud.server.sessions._sessions[0].player._process
         assert player.returncode is None
 
         await stop(user)
-        await until(lambda: not server.sessions._sessions)
+        await until(lambda: not cloud.server.sessions._sessions)
         assert player.returncode == 0
 
         await cloud.start_session("r1")  # the robot is free again
@@ -38,7 +38,7 @@ def test_user_is_told_when_the_robot_leaves(run_cloud):
 
 def test_sessions_that_are_not_allowed_are_refused(run_cloud):
     async def check(cloud: Cloud) -> None:
-        server.credentials.add_robot("off", owner="alice")
+        cloud.server.credentials.add_robot("off", owner="alice")
         await cloud.start_robot("r1")
         await cloud.start_robot("r2")
         await cloud.start_robot("bobs", owner="bob")
@@ -53,9 +53,9 @@ def test_sessions_that_are_not_allowed_are_refused(run_cloud):
         await cloud.start_session("r1")
         with pytest.raises(StartError, match="r1 is already in use"):
             await cloud.connect(cloud.alice, "r1")
-        user_sid = server.sessions._sessions[0].user.connection_id
+        user_sid = cloud.server.sessions._sessions[0].user.connection_id
         with pytest.raises(SessionError, match="needs its own connection"):
-            await server.sessions.start("r2", "r2-sid", "alice", user_sid)
+            await cloud.server.sessions.start("r2", "r2-sid", "alice", user_sid)
 
     run_cloud(check)
 
@@ -66,12 +66,12 @@ def test_user_can_control_several_robots_at_once(run_cloud):
         await cloud.start_robot("r2")
         first = await cloud.start_session("r1")
         second = cloud.connect(cloud.alice, "r2")
-        await until(lambda: len(server.sessions._sessions) == 2)
-        await until(lambda: server.sessions._sessions[1].is_set_up)
+        await until(lambda: len(cloud.server.sessions._sessions) == 2)
+        await until(lambda: cloud.server.sessions._sessions[1].is_set_up)
 
         await stop(first)
-        await until(lambda: len(server.sessions._sessions) == 1)
-        assert server.sessions._sessions[0].robot.name == "r2"
+        await until(lambda: len(cloud.server.sessions._sessions) == 1)
+        assert cloud.server.sessions._sessions[0].robot.name == "r2"
         assert not second.done()
 
     run_cloud(check)
@@ -87,7 +87,7 @@ def test_failed_setup_leaves_nothing_behind(run_cloud, monkeypatch):
             patch.setattr(user_session.PlayerLauncher, "start", fail)
             with pytest.raises(StartError, match="the session could not be set up"):
                 await cloud.connect(cloud.alice, "r1")
-        await until(lambda: not server.sessions._sessions)
+        await until(lambda: not cloud.server.sessions._sessions)
         await cloud.start_session("r1")
 
     run_cloud(check)
@@ -148,7 +148,7 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
 
         cloud.typed.put_nowait("starve")
         await until(lambda: '"status": "stopped: lost the user"' in caplog.text)
-        assert is_ready()  # the session goes on
+        assert cloud.session_is_ready()  # the session goes on
 
         caplog.clear()
         cloud.typed.put_nowait("feed")

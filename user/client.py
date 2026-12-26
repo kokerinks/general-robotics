@@ -9,6 +9,7 @@ from common.cloud_connection import CloudConnection
 from common.pubsub import PubSub
 from common.session_member import SessionMember
 
+START_TIMEOUT = 20.0  # seconds; longer than the cloud takes to set up or give up
 STATUS_INTERVAL = 1.0  # seconds; the robot stops if it does not hear from us
 
 
@@ -22,10 +23,13 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
     member = SessionMember(cloud, "user", work)
     try:
         await cloud.connect()
-        if error := await cloud.call("start_session", robot_id):
+        if error := await cloud.call(
+            "start_session", robot_id, timeout=START_TIMEOUT
+        ):
             raise RefusedError(error)
         return await member.wait_for_end()
     finally:
+        await member.close("you quit")
         await cloud.close()
 
 

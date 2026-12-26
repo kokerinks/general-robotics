@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import shutil
 import signal
 
@@ -6,9 +7,113 @@ import pytest
 from helpers import Cloud, stop, until
 
 from cloud_service import server, sessions
+from common import session_member
+from robot import client as robot_client
 from user.client import RefusedError
 
+ROBOTS = sessions.ROBOTS
+USERS = sessions.USERS
 TRUE = shutil.which("true")
+
+
+@pytest.fixture(autouse=True)
+def short_timeouts(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(sessions, "RECONNECT_TIMEOUT", 3)
+    monkeypatch.setattr(session_member, "RECONNECT_TIMEOUT", 3)
+
+
+async def drop(cloud: Cloud, namespace: str, reconnect: bool = True) -> None:
+    """Cut a connection to the cloud without saying goodbye."""
+    connection = cloud.connections[namespace]._sio
+    connection.reconnection = reconnect
+    await connection.eio.ws.close()
+
+
+@pytest.mark.parametrize("namespace", [ROBOTS, USERS])
+def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        user = await cloud.start_session("r1")
+        session = server.sessions._sessions[0]
+        await drop(cloud, namespace)
+        await until(lambda: "is back in its session" in caplog.text)
+        await until(lambda: "back in the session" in caplog.text)
+
+        await asyncio.sleep(3.2)  # longer than the time allowed to reconnect
+        assert server.sessions._sessions == [session]
+        cloud.typed.put_nowait("forward")
+        await until(lambda: '"status": "moving forward"' in caplog.text)
+        assert not user.done()
+
+    run_cloud(check)
+
+
+@pytest.mark.parametrize(
+    "namespace, reason",
+    [
+        (ROBOTS, "r1 did not reconnect in time"),
+        (USERS, "could not reconnect to the cloud in time"),
+    ],
+)
+def test_session_ends_after_a_long_drop(run_cloud, monkeypatch, namespace, reason):
+    monkeypatch.setattr(sessions, "RECONNECT_TIMEOUT", 0.3)
+    monkeypatch.setattr(session_member, "RECONNECT_TIMEOUT", 0.3)
+
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        user = await cloud.start_session("r1")
+        await drop(cloud, namespace, reconnect=False)
+        assert await user == reason
+        await until(lambda: not server.sessions._sessions)
+
+    run_cloud(check)
+
+
+def test_returning_after_the_session_ended_closes_it(run_cloud, monkeypatch):
+    monkeypatch.setattr(sessions, "RECONNECT_TIMEOUT", 0)
+
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        user = await cloud.start_session("r1")
+        await drop(cloud, USERS)
+        assert await user == "it ended while we were disconnected"
+
+    run_cloud(check)
+
+
+def test_crashed_user_can_connect_again_straight_away(run_cloud):
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        await cloud.start_session("r1")
+        old = server.sessions._sessions[0]
+        await drop(cloud, USERS, reconnect=False)
+        await until(lambda: old.user.sid is None)
+
+        with pytest.raises(RefusedError, match="robot not found"):
+            await cloud.connect(cloud.bob, "r1")
+        cloud.connect(cloud.alice, "r1")
+        await until(lambda: old not in server.sessions._sessions)
+        assert old.end_reason == "alice started a new session"
+        await until(lambda: server.sessions._sessions)
+        await until(lambda: server.sessions._sessions[0].setup.done())
+
+    run_cloud(check)
+
+
+def test_restarted_robot_ends_its_old_session(run_cloud):
+    async def check(cloud: Cloud) -> None:
+        token = server.credentials.add_robot("r1", "alice")
+        cloud._start(robot_client.run("r1", token, cloud.url))
+        await until(lambda: server.registry.online_connection("r1"))
+        user = await cloud.start_session("r1")
+        await drop(cloud, ROBOTS, reconnect=False)
+        cloud._start(robot_client.run("r1", token, cloud.url))
+        assert await user == "r1 restarted"
+        await until(lambda: not server.sessions._sessions)
+        await cloud.start_session("r1")
+
+    run_cloud(check)
 
 
 def test_session_ends_when_the_player_crashes(run_cloud):

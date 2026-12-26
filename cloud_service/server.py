@@ -79,12 +79,19 @@ async def robot_heartbeat(sid: str) -> None:
         registry.heartbeat(robot_id, sid)
 
 
+@sio.on("resume_session", namespace=ROBOTS)
+async def resume_robot_session(sid: str, session_id: object = None) -> bool:
+    """Put a reconnected robot back in its session. Return False if it is over."""
+    robot_id = robot_ids.get(sid)
+    return bool(robot_id) and await sessions.resume_robot(robot_id, sid, session_id)
+
+
 @sio.on("disconnect", namespace=ROBOTS)
 async def disconnect_robot(sid: str, reason: str) -> None:
     if robot_id := robot_ids.pop(sid, None):
         registry.disconnect(robot_id, sid)
         log.info("%s disconnected: %s", robot_id, reason)
-        await sessions.end_for(sid, f"{robot_id} disconnected")
+        await leave_session(sid, reason)
 
 
 @sio.on("connect", namespace=USERS)
@@ -102,6 +109,13 @@ async def connect_user(sid: str, environ: dict, auth: dict | None) -> None:
 @sio.on("heartbeat", namespace=USERS)
 async def user_heartbeat(sid: str) -> None:
     """Socket.IO replies by itself, which tells the user we are still here."""
+
+
+@sio.on("resume_session", namespace=USERS)
+async def resume_user_session(sid: str, session_id: object = None) -> bool:
+    """Put a reconnected user back in their session. Return False if it is over."""
+    user_id = user_ids.get(sid)
+    return bool(user_id) and await sessions.resume_user(user_id, sid, session_id)
 
 
 @sio.on("start_session", namespace=USERS)
@@ -124,7 +138,14 @@ async def start_session(sid: str, robot_id: object) -> str | None:
 async def disconnect_user(sid: str, reason: str) -> None:
     if user_id := user_ids.pop(sid, None):
         log.info("user %s disconnected: %s", user_id, reason)
-        await sessions.end_for(sid, "the user disconnected")
+        await leave_session(sid, reason)
+
+
+async def leave_session(sid: str, reason: str) -> None:
+    if reason == sio.reason.CLIENT_DISCONNECT:
+        await sessions.quit(sid)
+    else:
+        await sessions.connection_lost(sid)
 
 
 async def list_robots(request: web.Request) -> web.Response:

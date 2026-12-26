@@ -54,7 +54,7 @@ def test_sessions_that_are_not_allowed_are_refused(run_cloud):
         await cloud.start_session("r1")
         with pytest.raises(RefusedError, match="r1 is already in use"):
             await cloud.connect(cloud.alice, "r1")
-        user_sid = server.sessions._sessions[0].user_sid
+        user_sid = server.sessions._sessions[0].user.sid
         with pytest.raises(SessionError, match="needs its own connection"):
             await server.sessions.start("r2", "r2-sid", "alice", user_sid)
 
@@ -72,7 +72,7 @@ def test_user_can_control_several_robots_at_once(run_cloud):
 
         await stop(first)
         await until(lambda: len(server.sessions._sessions) == 1)
-        assert server.sessions._sessions[0].robot_id == "r2"
+        assert server.sessions._sessions[0].robot.name == "r2"
         assert not second.done()
 
     run_cloud(check)

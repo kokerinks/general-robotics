@@ -37,11 +37,12 @@ async def run(robot_id: str, token: str, url: str) -> None:
     }
     cloud = CloudConnection(url, auth)
     robot = SimulatedRobot()
-    SessionMember(cloud, "robot", lambda pubsub: work(robot, pubsub))
+    member = SessionMember(cloud, "robot", lambda pubsub: work(robot, pubsub))
     try:
         await cloud.connect()
         await cloud.wait()
     finally:
+        await member.close("the robot stopped")
         await cloud.close()
 
 

@@ -21,6 +21,7 @@ class CloudConnection:
         self._auth = auth
         self._namespace = namespace
         self._heartbeats: asyncio.Task | None = None
+        self.on_connect: Callable[[], Awaitable[None]] | None = None
         self.on_disconnect: Callable[[], Awaitable[None]] | None = None
         # Retries use exponential backoff with jitter: about 0.5s, 1s, 2s, 4s, then 5s.
         self._sio = socketio.AsyncClient(
@@ -56,15 +57,20 @@ class CloudConnection:
 
     async def wait(self) -> None:
         """Return once the cloud replaces us or refuses to let us reconnect."""
-        await self._sio.wait()
+        # Shielded, because cancelling wait() would cut the connection without
+        # telling the cloud that we quit.
+        await asyncio.shield(self._sio.wait())
 
     async def close(self) -> None:
         if self._heartbeats:
             self._heartbeats.cancel()
-        await self._sio.disconnect()
+        await self._sio.shutdown()
 
     async def _connected(self) -> None:
         log.info("connected to cloud")
+        if self.on_connect:
+            # In the background, because Socket.IO waits for this handler.
+            self._sio.start_background_task(self.on_connect)
 
     async def _connect_failed(self, reason: object) -> None:
         log.warning("connection failed: %s", reason)

@@ -147,12 +147,16 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
         await asyncio.sleep(1)
         assert "lost the user" not in caplog.text
 
-        monkeypatch.setattr(user_client, "STATUS_INTERVAL", 60)
+        cloud.typed.put_nowait("starve")
         await until(lambda: "stopped: lost the user" in caplog.text)
         assert is_ready()  # the session goes on
 
         caplog.clear()
+        cloud.typed.put_nowait("feed")
         cloud.typed.put_nowait("forward")
         await until(lambda: '"status": "moving forward"' in caplog.text)
+        await asyncio.sleep(1)
+        assert "lost the user" not in caplog.text
+        assert "starve" not in caplog.text and "feed" not in caplog.text
 
     run_cloud(check)

@@ -1,6 +1,7 @@
 """Connects a user to a robot and sends typed commands until the session ends."""
 
 import asyncio
+import logging
 import signal
 
 from prompt_toolkit import PromptSession
@@ -11,6 +12,8 @@ from common.session_member import SessionMember
 
 START_TIMEOUT = 20.0  # seconds; longer than the cloud takes to set up or give up
 STATUS_INTERVAL = 1.0  # seconds; the robot stops if it does not hear from us
+
+log = logging.getLogger("user")
 
 
 class RefusedError(Exception):
@@ -36,13 +39,15 @@ async def connect_to_robot(url: str, token: str, robot_id: str) -> str:
 async def work(pubsub: PubSub) -> None:
     """Send typed commands and print everything received."""
     await pubsub.publish_status("ready")
+    updating = asyncio.Event()  # cleared by "starve", to test losing the user
+    updating.set()
     async with asyncio.TaskGroup() as tasks:
-        tasks.create_task(send_commands(pubsub))
+        tasks.create_task(send_commands(pubsub, updating))
         tasks.create_task(print_messages(pubsub))
-        tasks.create_task(repeat_status(pubsub))
+        tasks.create_task(repeat_status(pubsub, updating))
 
 
-async def send_commands(pubsub: PubSub) -> None:
+async def send_commands(pubsub: PubSub, updating: asyncio.Event) -> None:
     prompt = PromptSession("> ")
     while True:
         try:
@@ -51,7 +56,13 @@ async def send_commands(pubsub: PubSub) -> None:
             # The prompt catches Ctrl-C and Ctrl-D, so pass them on to end the program.
             signal.raise_signal(signal.SIGINT)
             return
-        if command:
+        if command == "starve":
+            updating.clear()
+            log.info("stopped updating the robot")
+        elif command == "feed":
+            updating.set()
+            log.info("updating the robot again")
+        elif command:
             await pubsub.publish("command", {"command": command})
 
 
@@ -60,8 +71,9 @@ async def print_messages(pubsub: PubSub) -> None:
         await pubsub.receive()  # prints the message
 
 
-async def repeat_status(pubsub: PubSub) -> None:
+async def repeat_status(pubsub: PubSub, updating: asyncio.Event) -> None:
     """Keep telling the robot that we are still here."""
     while True:
         await asyncio.sleep(STATUS_INTERVAL)
+        await updating.wait()
         await pubsub.publish_status("ready", repeat=True)

@@ -130,6 +130,8 @@ Only session 1 is shown in full. Every session has its own player, user and robo
 
 **We chose ZeroMQ because it needs no broker** (a server in the middle that passes messages on, as with MQTT or Redis). The robot, user and player connect directly, as the assignment asks, with nothing extra to run or to add delay.
 
+**We chose Socket.IO for the WebSocket connections to the cloud.** A plain WebSocket only sends messages back and forth. Socket.IO adds named events, replies to a message, and reconnecting by itself after a drop. The heartbeats are our own, since they also report who the robot and user can hear.
+
 | Component | Responsibility |
 |---|---|
 | **Cloud server** | Authenticates robots and users, tracks which robots are online, and manages the lifecycle of each session |

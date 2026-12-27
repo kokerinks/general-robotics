@@ -138,9 +138,11 @@ Only session 1 is shown in full. Every session has its own player, user and robo
 
 ### Design decisions
 
-- **We chose ZeroMQ because it needs no broker** (a server in the middle that passes messages on, as with MQTT or Redis). The robot, user and player connect directly, as the assignment asks, with nothing extra to run or to add delay.
-- **We chose Socket.IO for the WebSocket connections to the cloud.** A plain WebSocket only sends messages back and forth. Socket.IO adds named events, replies to a message, and reconnecting by itself after a drop. The heartbeats are our own, since they also report who the robot and user can hear.
-- **We chose SQLite over a PostgreSQL server to keep the setup simple.** We only save registrations, which are few and rarely change, and only one cloud server uses them. PostgreSQL would be one more thing to install and run, with no benefit at this size.
+| We chose | Instead of | Why |
+|---|---|---|
+| **ZeroMQ** for the direct links | A broker, such as MQTT or Redis | The robot, user and player connect directly, as the assignment asks. There is no server in the middle to run or to add delay |
+| **Socket.IO** for the connections to the cloud | Plain WebSockets | It adds named events, replies to a message, and reconnecting by itself after a drop. The heartbeats are our own, since they also report who the robot and user can hear |
+| **SQLite** for registrations | A PostgreSQL server | Registrations are few, rarely change, and are only used by one cloud server. PostgreSQL would be one more thing to install and run, with no benefit at this size |
 
 ## Connection flow
 

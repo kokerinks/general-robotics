@@ -12,7 +12,8 @@ from types import SimpleNamespace
 
 from aiohttp import web
 
-from cloud_service import player_launcher, server, user_session
+from cloud_service import server
+from cloud_service.sessions import player_launcher, user_session
 from cloud_service.settings import DEFAULT_TIMINGS
 from common import cloud_connection
 from robot import client as robot_client

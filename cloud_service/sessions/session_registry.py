@@ -4,7 +4,7 @@ import logging
 
 import socketio
 
-from cloud_service.user_session import Member, UserSession
+from cloud_service.sessions.user_session import Member, UserSession
 from common.timings import Timings
 
 ROBOTS = "/"

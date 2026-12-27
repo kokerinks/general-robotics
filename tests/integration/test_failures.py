@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from helpers import Cloud, until
 
-from cloud_service import user_session
+from cloud_service.sessions import user_session
 from cloud_service.credentials import Credentials
 from common.pubsub import PubSub
 from robot import client as robot_client
@@ -67,7 +67,7 @@ class Programs:
         return self._processes[name].pid
 
     def player_pid(self) -> int:
-        command = ["pgrep", "-P", str(self.pid("cloud")), "-f", "cloud_service.player"]
+        command = ["pgrep", "-P", str(self.pid("cloud")), "-f", "cloud_service.sessions.player"]
         return int(subprocess.check_output(command))
 
     def wait_for(self, name: str, text: str, count: int = 1) -> str:

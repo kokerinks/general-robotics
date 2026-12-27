@@ -1,6 +1,6 @@
 import pytest
 
-from cloud_service.player import process
+from cloud_service.sessions.player import process
 
 
 @pytest.mark.parametrize(

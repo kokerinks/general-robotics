@@ -5,7 +5,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from common.cloud_connection import CloudConnection
-from common.heard_peers import heard_peers
+from common.expected_topics import find_peers_heard_from
 from common.pubsub import PubSub
 
 log = logging.getLogger("session")
@@ -85,7 +85,7 @@ class SessionMember:
             topics, self._pubsub.heard = self._pubsub.heard, set()
         return {
             "session_id": self._session_id,
-            "hears": heard_peers(self._role, topics),
+            "hears": find_peers_heard_from(self._role, topics),
             "working": self._work_task is not None,
         }
 

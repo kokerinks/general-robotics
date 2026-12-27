@@ -1,7 +1,7 @@
 import pytest
 
 from cloud_service.session_checks import SessionChecks
-from common.heard_peers import heard_peers
+from common.expected_topics import find_peers_heard_from
 
 
 class Setup:
@@ -58,7 +58,7 @@ def test_ignores_peers_it_does_not_expect(setup):
     assert setup.checks.find_failure_reason(player_has_exited=False).startswith("r1 lost the")
 
 
-def test_heard_peers():
-    assert heard_peers("robot", {"command"}) == ["user"]
-    assert heard_peers("user", {"sensor", "processed"}) == ["robot", "player"]
-    assert heard_peers("user", {"status"}) == []
+def test_find_peers_heard_from():
+    assert find_peers_heard_from("robot", {"command"}) == ["user"]
+    assert find_peers_heard_from("user", {"sensor", "processed"}) == ["robot", "player"]
+    assert find_peers_heard_from("user", {"status"}) == []

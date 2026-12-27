@@ -6,7 +6,7 @@ Robots and users report who they can hear, and the cloud does the checking.
 import time
 from collections.abc import Callable, Iterable
 
-from common.heard_peers import EXPECTED_TOPICS
+from common.expected_topics import EXPECTED_TOPICS
 
 
 class SessionChecks:

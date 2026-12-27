@@ -70,8 +70,10 @@ async def send_readings(
     while True:
         await pubsub.publish("sensor", {"state": robot.distance})
         await asyncio.sleep(interval)
-        was_locked = robot.locked
+        was_locked, old_heading = robot.locked, robot.heading
         robot.advance(interval)
+        if robot.heading != old_heading:
+            await pubsub.publish_status(f"facing {robot.heading:.0f} degrees")
         if robot.locked and not was_locked:
             log.warning("emergency stop: too close")
             await pubsub.publish_status("emergency stop: too close")
@@ -98,7 +100,7 @@ async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
             status = "locked: only reset is accepted"
         else:
             getattr(robot, command)()
-            status = COMMANDS[command]
+            status = f"{COMMANDS[command]}, facing {robot.heading:.0f} degrees"
         log.info(status)
         await pubsub.publish_status(status)
 

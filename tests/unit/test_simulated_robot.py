@@ -35,6 +35,27 @@ def test_distance_follows_the_movement():
         assert robot.distance == distance
 
 
+@pytest.mark.parametrize(
+    "turn, seconds, heading, distance",
+    [
+        ("left", 1, 270, 25.5),  # west, along the wall
+        ("right", 1, 90, 25.5),  # east, along the wall
+        ("left", 2, 180, 27.5),  # south, away from the wall
+        ("left", 4, 0, 23.5),  # a full circle, so towards the wall again
+    ],
+)
+def test_robot_drives_the_way_it_faces(turn, seconds, heading, distance):
+    robot = SimulatedRobot()
+    getattr(robot, turn)()
+    robot.advance(seconds)
+    assert (robot.heading, robot.distance) == (heading, 25.5)
+    robot.forward()
+    robot.advance(1)
+    assert robot.distance == distance
+    robot.reset()
+    assert (robot.heading, robot.distance) == (0, 25.5)
+
+
 def test_robot_locks_when_too_close_until_reset():
     robot = SimulatedRobot()
     robot.forward()

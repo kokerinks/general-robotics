@@ -244,7 +244,7 @@ def test_direct_link_breaks(run_cloud, links, caplog, sender, receiver, reason):
         await cloud.start_robot("r1")
         user = await cloud.start_session("r1")
         cloud.typed.put_nowait("forward")
-        await until(lambda: robot_said("moving forward"))
+        await until(lambda: robot_said("moving forward, facing 0 degrees"))
         await asyncio.sleep(1.2)
         assert not user.done()  # nothing is broken yet
 
@@ -253,7 +253,7 @@ def test_direct_link_breaks(run_cloud, links, caplog, sender, receiver, reason):
             await until(lambda: "stopped: lost the user" in caplog.text)
         else:
             cloud.typed.put_nowait("stop")  # the user is still in control
-            await until(lambda: robot_said("stopped"))
+            await until(lambda: robot_said("stopped, facing 0 degrees"))
             assert "lost the user" not in caplog.text
         assert await user == f"{reason} and could not reconnect within 1 seconds"
         await until(lambda: not cloud.server.sessions._sessions)

@@ -113,7 +113,7 @@ def test_readings_and_commands_flow_between_everyone(
         cloud.typed.put_nowait("forward")
         await received('{"from": "r1", "status": "unknown command: fly"}')
         await received('command   {"command": "forward"}')
-        await received('{"from": "r1", "status": "moving forward"}')
+        await received('{"from": "r1", "status": "moving forward, facing 0 degrees"}')
         await received('{"from": "r1", "status": "emergency stop: too close"}')
         await received('processed {"state": 5.0, "status": "too close"}')
 
@@ -121,7 +121,7 @@ def test_readings_and_commands_flow_between_everyone(
         await received('{"from": "r1", "status": "locked: only reset is accepted"}')
         caplog.clear()
         cloud.typed.put_nowait("reset")
-        await received('{"from": "r1", "status": "reset"}')
+        await received('{"from": "r1", "status": "reset, facing 0 degrees"}')
         await received('processed {"state": 25.5, "status": "normal"}')
         await stop(user)
 
@@ -129,6 +129,31 @@ def test_readings_and_commands_flow_between_everyone(
     player_output = capfd.readouterr().err
     assert 'player r1: status    {"from": "alice", "status": "ready"}' in player_output
     assert 'player r1: sensor    {"state": 25.5}' in player_output
+
+
+def test_robot_reports_its_direction_while_turning(
+    run_cloud, monkeypatch, caplog, timings
+):
+    caplog.set_level(logging.INFO)
+    timings["sensor_interval"] = 0.1
+    monkeypatch.setattr("robot.simulated_robot.TURN_SPEED", 900.0)
+
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        await cloud.start_session("r1")
+        cloud.typed.put_nowait("right")
+        for heading in (90, 180, 270, 0):
+            status = f'{{"from": "r1", "status": "facing {heading} degrees"}}'
+            await until(lambda: status in caplog.text)
+
+        cloud.typed.put_nowait("stop")
+        await until(lambda: '"status": "stopped, ' in caplog.text)
+        await asyncio.sleep(0.2)
+        caplog.clear()
+        await asyncio.sleep(0.5)
+        assert "sensor" in caplog.text and "facing" not in caplog.text
+
+    run_cloud(check)
 
 
 def test_robot_stops_when_it_no_longer_hears_from_the_user(
@@ -153,7 +178,7 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
         caplog.clear()
         cloud.typed.put_nowait("feed")
         cloud.typed.put_nowait("forward")
-        await until(lambda: '"status": "moving forward"' in caplog.text)
+        await until(lambda: '"status": "moving forward, ' in caplog.text)
         await asyncio.sleep(1)
         assert "lost the user" not in caplog.text
         assert "starve" not in caplog.text and "feed" not in caplog.text

@@ -1,0 +1,29 @@
+digraph topics {
+  // Every box has a fixed position: pos="x,y!" in inches.
+  graph [layout=neato, splines=line, bgcolor=white, pad=0.15]
+  node [shape=box, style=filled, fillcolor="#F1F1F1", fontname="sans-serif", fontsize=13, fixedsize=true, width=1.4, height=0.65]
+  edge [color=blue, penwidth=2]
+
+  player [label=<<b>Player</b>>, pos="3.2,2.4!"]
+  robot [label=<<b>Robot</b>>, pos="0.7,0.5!"]
+  user [label=<<b>User</b>>, pos="5.7,0.5!"]
+
+  // Ends of the two parallel arrows between the robot and user.
+  node [shape=point, style=invis, width=0.01, height=0.01]
+  robot_top [pos="1.4,0.65!"]
+  user_top [pos="5,0.65!"]
+  robot_bottom [pos="1.4,0.35!"]
+  user_bottom [pos="5,0.35!"]
+
+  robot -> player
+  player -> user
+  robot_top -> user_top
+  user_bottom -> robot_bottom
+
+  node [shape=plaintext, style="", fixedsize=false, width=0, height=0]
+  sensor1 [label="sensor", pos="1.45,1.6!"]
+  processed [label="processed", pos="5.05,1.6!"]
+  sensor2 [label="sensor", pos="3.2,0.8!"]
+  command [label="command", pos="3.2,0.18!"]
+  status [label=<<b>status</b>: sent by each one to the other two>, pos="3.2,-0.35!"]
+}

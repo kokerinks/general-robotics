@@ -1,0 +1,28 @@
+@startuml
+skinparam backgroundColor white
+participant User
+participant Cloud
+participant Player
+participant Robot
+
+User -> Cloud : start session with robot-1
+Cloud --> User : session ID
+
+== 1. Start the player ==
+Cloud -> Player : spawn process
+Player -> Player : start pub/sub server
+Player --> Cloud : player endpoint
+
+== 2. Start the user's and robot's servers ==
+Cloud -> User : player endpoint
+User -> User : start pub/sub server
+User --> Cloud : user endpoint
+Cloud -> Robot : session ID, player endpoint
+Robot -> Robot : start pub/sub server
+Robot --> Cloud : robot endpoint
+
+== 3. Give each one the endpoints it is missing ==
+Cloud -> User : robot endpoint
+Cloud -> Player : user and robot endpoints
+Cloud -> Robot : user endpoint
+@enduml

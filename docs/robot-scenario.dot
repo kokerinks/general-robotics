@@ -1,0 +1,37 @@
+digraph robot_scenario {
+  // Drawn to scale: 1 inch is 7.5 cm, and the wall's edge is at y=4.
+  // Every box has a fixed position: pos="x,y!" in inches.
+  graph [layout=neato, splines=line, bgcolor=white, pad=0.15, outputorder=nodesfirst]
+  node [shape=box, style=filled, color=black, fontname="sans-serif", fontsize=13, fixedsize=true]
+  edge [color=black]
+
+  stop_zone [label="", color="#F6C9C5", fillcolor="#F6C9C5", width=4, height=0.667, pos="2.5,3.667!"]
+  close_zone [label="", color="#FCE8C5", fillcolor="#FCE8C5", width=4, height=0.667, pos="2.5,3!"]
+  wall [label=<<b>Wall (north)</b>>, fillcolor="#C8C8C8", width=4, height=0.35, pos="2.5,4.175!"]
+  robot [label=<<b>Robot</b>>, shape=triangle, fillcolor="#F1F1F1", width=1.5, height=1, pos="2.5,0.1!"]
+
+  node [shape=point, style=invis, width=0.01, height=0.01]
+  five_left [pos="0.5,3.333!"]
+  five_right [pos="4.5,3.333!"]
+  ten_left [pos="0.5,2.667!"]
+  ten_right [pos="4.5,2.667!"]
+  start_left [pos="0.5,0.6!"]
+  start_right [pos="4.5,0.6!"]
+  state_top [pos="1.1,4!"]
+  state_bottom [pos="1.1,0.6!"]
+  forward_top [pos="2.5,1.7!"]
+
+  five_left -> five_right [dir=none, style=dashed]
+  ten_left -> ten_right [dir=none, style=dashed]
+  start_left -> start_right [dir=none, style=dashed]
+  state_bottom -> state_top [dir=both, color=blue, penwidth=2]
+  robot -> forward_top [penwidth=2]
+
+  node [shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0]
+  state [label=<<font color="blue"><b>state</b></font>>, pos="1.45,2.1!"]
+  forward [label="forward: 2 cm per second", pos="3.7,1.4!"]
+  turn [label="left, right: turns 90 degrees per second", pos="2.5,-0.4!"]
+  five [label=<<b>5 cm</b>: the robot stops until reset>, pos="6.0,3.333!"]
+  ten [label=<<b>10 cm</b>: the player reports "too close">, pos="6.19,2.667!"]
+  start [label=<<b>25.5 cm</b>: start>, pos="5.24,0.6!"]
+}

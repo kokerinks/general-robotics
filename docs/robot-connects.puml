@@ -1,0 +1,16 @@
+@startuml
+skinparam backgroundColor white
+participant Robot
+participant Cloud
+
+Robot -> Cloud : log in with robot ID, token, instance ID
+Cloud --> Robot : accepted, robot is online
+
+Robot -> Cloud : get timings
+Cloud --> Robot : heartbeat interval, timeouts, ...
+
+loop every X seconds
+  Robot -> Cloud : heartbeat
+  Cloud --> Robot : reply
+end
+@enduml

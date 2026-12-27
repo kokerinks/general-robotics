@@ -10,7 +10,7 @@ from typing import Any
 import socketio
 
 from cloud_service.player_launcher import PlayerLauncher
-from common.session_checks import SessionChecks
+from cloud_service.session_checks import SessionChecks
 from common.timings import Timings
 
 CHECK_INTERVAL = 1.0  # seconds
@@ -109,12 +109,11 @@ class UserSession:
         log.info("session started: %s and %s", self.user.name, self.robot.name)
         self.checks = SessionChecks(
             {"robot": self.robot.name, "user": self.user.name},
-            player_has_exited=lambda: self.player.has_exited,
             session_timeout=self._timings.session_timeout,
         )
         for member in (self.robot, self.user):
             await self._send_session_ready(member)
-        while not (reason := self.checks.find_failure_reason()):
+        while not (reason := self.checks.find_failure_reason(self.player.has_exited)):
             await asyncio.sleep(CHECK_INTERVAL)
         return reason
 

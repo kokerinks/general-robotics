@@ -7,7 +7,6 @@
   - [Robot scenario](#robot-scenario)
 - [Getting started](#getting-started)
 - [Architecture](#architecture)
-- [Design decisions](#design-decisions)
 - [Connection flow](#connection-flow)
   - [1. Robot connects and sends heartbeats](#1-robot-connects-and-sends-heartbeats)
   - [2. Cloud tracks each robot's status](#2-cloud-tracks-each-robots-status)
@@ -129,22 +128,14 @@ ROBOT_ID=robot-2 ROBOT_TOKEN=<token> .venv/bin/python -m robot.client
 
 Only session 1 is shown in full. Every session has its own player, user and robot.
 
+**We chose ZeroMQ because it needs no broker** (a server in the middle that passes messages on, as with MQTT or Redis). The robot, user and player connect directly, as the assignment asks, with nothing extra to run or to add delay.
+
 | Component | Responsibility |
 |---|---|
 | **Cloud server** | Authenticates robots and users, tracks which robots are online, and manages the lifecycle of each session |
 | **Player** | Runs in the cloud, one per session. Classifies each sensor reading and publishes the result to the user |
 | **Robot** | Publishes a distance reading every second and executes commands through a simulated [JetBot](https://github.com/NVIDIA-AI-IOT/jetbot)-style API |
 | **User** | CLI for listing robots, connecting to one and controlling it |
-
-## Design decisions
-
-| Decision | Instead of | Why |
-|---|---|---|
-| **ZeroMQ** between the robot, user and player | A broker, such as MQTT or Redis | The three connect directly, with no server in the middle to run or to add delay |
-| **WebSocket** to the cloud | Plain HTTP | The cloud has to send messages to the robot and user, not only answer them |
-| **One process per player** | Running players inside the cloud server | A player that crashes or is slow only affects its own session |
-| **The robot stops after 2 seconds without the user, but the session ends after 10** | One limit for both | A robot should not keep driving with nobody in control, but a short network drop should not end the session |
-| **SQLite and one cloud server** | PostgreSQL, Redis and several servers | Only registrations need to be saved, and there is nothing extra to install. See [Scalability](#scalability) for how this would grow |
 
 ## Connection flow
 

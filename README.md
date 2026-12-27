@@ -7,6 +7,7 @@
   - [Robot scenario](#robot-scenario)
 - [Getting started](#getting-started)
 - [Architecture](#architecture)
+  - [Design decisions](#design-decisions)
 - [Connection flow](#connection-flow)
   - [1. Robot connects and sends heartbeats](#1-robot-connects-and-sends-heartbeats)
   - [2. Cloud tracks each robot's status](#2-cloud-tracks-each-robots-status)
@@ -128,16 +129,17 @@ ROBOT_ID=robot-2 ROBOT_TOKEN=<token> .venv/bin/python -m robot.client
 
 Only session 1 is shown in full. Every session has its own player, user and robot.
 
-**We chose ZeroMQ because it needs no broker** (a server in the middle that passes messages on, as with MQTT or Redis). The robot, user and player connect directly, as the assignment asks, with nothing extra to run or to add delay.
-
-**We chose Socket.IO for the WebSocket connections to the cloud.** A plain WebSocket only sends messages back and forth. Socket.IO adds named events, replies to a message, and reconnecting by itself after a drop. The heartbeats are our own, since they also report who the robot and user can hear.
-
 | Component | Responsibility |
 |---|---|
 | **Cloud server** | Authenticates robots and users, tracks which robots are online, and manages the lifecycle of each session |
 | **Player** | Runs in the cloud, one per session. Classifies each sensor reading and publishes the result to the user |
 | **Robot** | Publishes a distance reading every second and executes commands through a simulated [JetBot](https://github.com/NVIDIA-AI-IOT/jetbot)-style API |
 | **User** | CLI for listing robots, connecting to one and controlling it |
+
+### Design decisions
+
+- **We chose ZeroMQ because it needs no broker** (a server in the middle that passes messages on, as with MQTT or Redis). The robot, user and player connect directly, as the assignment asks, with nothing extra to run or to add delay.
+- **We chose Socket.IO for the WebSocket connections to the cloud.** A plain WebSocket only sends messages back and forth. Socket.IO adds named events, replies to a message, and reconnecting by itself after a drop. The heartbeats are our own, since they also report who the robot and user can hear.
 
 ## Connection flow
 

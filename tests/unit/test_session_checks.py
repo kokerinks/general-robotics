@@ -1,6 +1,7 @@
 import pytest
 
-from common.session_checks import SessionChecks, heard_peers
+from cloud_service.session_checks import SessionChecks
+from common.heard_peers import heard_peers
 
 
 class Setup:

@@ -5,8 +5,8 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from common.cloud_connection import CloudConnection
+from common.heard_peers import heard_peers
 from common.pubsub import PubSub
-from common.session_checks import heard_peers
 
 log = logging.getLogger("session")
 

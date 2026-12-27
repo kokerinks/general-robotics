@@ -131,6 +131,31 @@ def test_readings_and_commands_flow_between_everyone(
     assert 'player r1: sensor    {"state": 25.5}' in player_output
 
 
+def test_robot_reports_its_direction_while_turning(
+    run_cloud, monkeypatch, caplog, timings
+):
+    caplog.set_level(logging.INFO)
+    timings["sensor_interval"] = 0.1
+    monkeypatch.setattr("robot.simulated_robot.TURN_SPEED", 900.0)
+
+    async def check(cloud: Cloud) -> None:
+        await cloud.start_robot("r1")
+        await cloud.start_session("r1")
+        cloud.typed.put_nowait("right")
+        for heading in (90, 180, 270, 0):
+            status = f'{{"from": "r1", "status": "facing {heading} degrees"}}'
+            await until(lambda: status in caplog.text)
+
+        cloud.typed.put_nowait("stop")
+        await until(lambda: '"status": "stopped, ' in caplog.text)
+        await asyncio.sleep(0.2)
+        caplog.clear()
+        await asyncio.sleep(0.5)
+        assert "sensor" in caplog.text and "facing" not in caplog.text
+
+    run_cloud(check)
+
+
 def test_robot_stops_when_it_no_longer_hears_from_the_user(
     run_cloud, monkeypatch, caplog, timings
 ):

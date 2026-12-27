@@ -13,13 +13,11 @@ class SessionChecks:
     def __init__(
         self,
         names: dict[str, str],
-        player_has_exited: Callable[[], bool],
         session_timeout: float,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """names: the name of the robot and of the user, by role."""
         self._names = names
-        self._player_has_exited = player_has_exited
         self._session_timeout = session_timeout
         self._clock = clock
         self._last_heard = {
@@ -34,9 +32,9 @@ class SessionChecks:
             if (role, peer) in self._last_heard:
                 self._last_heard[role, peer] = self._clock()
 
-    def find_failure_reason(self) -> str | None:
+    def find_failure_reason(self, player_has_exited: bool) -> str | None:
         """Return why the session must end, or None if every check passes."""
-        if self._player_has_exited():
+        if player_has_exited:
             return "the player stopped unexpectedly"
         for (role, peer), last_heard in self._last_heard.items():
             if self._clock() - last_heard >= self._session_timeout:

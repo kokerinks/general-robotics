@@ -1,0 +1,40 @@
+digraph architecture {
+  // Every box has a fixed position: pos="x,y!" in inches.
+  graph [layout=neato, splines=line, bgcolor=white, pad=0.15]
+  node [shape=box, style=filled, fillcolor="#F1F1F1", fontname="sans-serif", fontsize=13, fixedsize=true, width=1.4, height=0.65]
+  edge [fontname="sans-serif", fontsize=11]
+
+  machine [label=<<b>Cloud machine</b>>, labelloc=t, fillcolor=white, width=8.6, height=3.5, pos="4.2,3.25!"]
+  db [label=<<b>SQLite</b><br/>users and robots>, shape=cylinder, width=1.5, height=0.8, pos="1,4.2!"]
+  server [label=<<b>Cloud server</b><br/>logins, robot status, sessions>, width=2.8, pos="3.8,4.2!"]
+  p1 [label=<<b>Player</b><br/>session 1>, pos="3.8,2.3!"]
+  p2 [label=<<b>Player</b><br/>session 2>, pos="7.5,4.2!"]
+  p3 [label=<<b>Player</b><br/>session 3>, pos="7.5,3.2!"]
+  more [label="...", shape=plaintext, style="", fontsize=18, pos="7.5,2.4!"]
+  user_machine [label=<<b>User's computer</b>>, labelloc=b, style="", width=2.2, height=1.15, pos="1.7,0.4!"]
+  robot_machine [label=<<b>Robot's computer</b>>, labelloc=b, style="", width=2.2, height=1.15, pos="5.9,0.4!"]
+  user [label=<<b>User</b><br/>CLI>, pos="1.7,0.5!"]
+  robot [label=<<b>Robot</b><br/>simulated>, pos="5.9,0.5!"]
+
+  node [shape=plaintext, style="", fontsize=11, width=0.6, height=0.2]
+  spawns1 [label="spawns", pos="4.13,2.83!"]
+  spawns2 [label="spawns", pos="6,4.33!"]
+
+  server -> db [dir=none]
+  server -> p1 [style=dashed]
+  server:e -> p2:w [style=dashed]
+  server:e -> p3:w [style=dashed]
+
+  server:s -> user:n [dir=none, color="#E07A00", penwidth=2]
+  server:s -> robot:n [dir=none, color="#E07A00", penwidth=2]
+
+  p1 -> user [dir=none, color=blue, penwidth=2]
+  p1 -> robot [dir=none, color=blue, penwidth=2]
+  user -> robot [dir=none, color=blue, penwidth=2]
+
+  legend [shape=plaintext, style="", fixedsize=false, fontsize=13, pos="4.2,-0.7!", label=<
+    <table border="0" cellspacing="2">
+      <tr><td><font color="#E07A00"><b>───</b></font></td><td align="left"><b>WebSocket over TLS</b>: login, heartbeats, session setup</td></tr>
+      <tr><td><font color="blue"><b>───</b></font></td><td align="left"><b>ZeroMQ with CURVE</b>: sensor, processed, command, status</td></tr>
+    </table>>]
+}

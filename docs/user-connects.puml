@@ -1,0 +1,19 @@
+@startuml
+skinparam backgroundColor white
+participant User
+participant Cloud
+
+group list (HTTPS)
+  User -> Cloud : GET /robots, token
+  Cloud --> User : robot IDs, status, last heartbeats
+end
+
+group connect robot-1 (WebSocket)
+  User -> Cloud : log in with token
+  Cloud --> User : accepted
+  User -> Cloud : start session with robot-1
+  Cloud --> User : session ID, or why it was refused
+  ref over User, Cloud : Starting the three\npub/sub servers (next section)
+  Cloud -> User : session ready, or why setup failed
+end
+@enduml

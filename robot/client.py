@@ -98,7 +98,7 @@ async def follow_commands(robot: SimulatedRobot, pubsub: PubSub) -> None:
             status = "locked: only reset is accepted"
         else:
             getattr(robot, command)()
-            status = COMMANDS[command]
+            status = f"{COMMANDS[command]}, facing {robot.heading:.0f} degrees"
         log.info(status)
         await pubsub.publish_status(status)
 

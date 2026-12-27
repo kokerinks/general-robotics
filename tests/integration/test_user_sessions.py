@@ -113,7 +113,7 @@ def test_readings_and_commands_flow_between_everyone(
         cloud.typed.put_nowait("forward")
         await received('{"from": "r1", "status": "unknown command: fly"}')
         await received('command   {"command": "forward"}')
-        await received('{"from": "r1", "status": "moving forward"}')
+        await received('{"from": "r1", "status": "moving forward, facing 0 degrees"}')
         await received('{"from": "r1", "status": "emergency stop: too close"}')
         await received('processed {"state": 5.0, "status": "too close"}')
 
@@ -121,7 +121,7 @@ def test_readings_and_commands_flow_between_everyone(
         await received('{"from": "r1", "status": "locked: only reset is accepted"}')
         caplog.clear()
         cloud.typed.put_nowait("reset")
-        await received('{"from": "r1", "status": "reset"}')
+        await received('{"from": "r1", "status": "reset, facing 0 degrees"}')
         await received('processed {"state": 25.5, "status": "normal"}')
         await stop(user)
 
@@ -153,7 +153,7 @@ def test_robot_stops_when_it_no_longer_hears_from_the_user(
         caplog.clear()
         cloud.typed.put_nowait("feed")
         cloud.typed.put_nowait("forward")
-        await until(lambda: '"status": "moving forward"' in caplog.text)
+        await until(lambda: '"status": "moving forward, ' in caplog.text)
         await asyncio.sleep(1)
         assert "lost the user" not in caplog.text
         assert "starve" not in caplog.text and "feed" not in caplog.text

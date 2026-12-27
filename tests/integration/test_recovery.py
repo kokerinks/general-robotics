@@ -45,7 +45,7 @@ def test_session_survives_a_short_drop(run_cloud, caplog, namespace):
         await asyncio.sleep(3.2)  # longer than the time allowed to reconnect
         assert cloud.server.sessions._sessions == [session]
         cloud.typed.put_nowait("forward")
-        await until(lambda: '"status": "moving forward"' in caplog.text)
+        await until(lambda: '"status": "moving forward, ' in caplog.text)
         assert not user.done()
 
     run_cloud(check)
@@ -75,7 +75,7 @@ def test_session_starts_despite_a_drop_as_it_becomes_ready(
         user = cloud.connect(cloud.alice, "r1")
         await until(lambda: caplog.text.count("session ready: ") == 2)
         cloud.typed.put_nowait("forward")
-        await until(lambda: '"status": "moving forward"' in caplog.text)
+        await until(lambda: '"status": "moving forward, ' in caplog.text)
         assert drops and not user.done()
         await asyncio.sleep(0.3)  # several heartbeats
         assert caplog.text.count("session ready: ") == 2  # nobody starts twice

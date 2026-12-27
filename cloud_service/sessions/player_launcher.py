@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any, Self
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 STOP_TIMEOUT = 3.0  # seconds to let a player stop by itself before killing it
 
 
@@ -18,7 +18,7 @@ class PlayerLauncher:
     @classmethod
     async def start(cls, robot_id: str) -> Self:
         process = await asyncio.create_subprocess_exec(
-            *(sys.executable, "-m", "cloud_service.player", "--", robot_id),
+            *(sys.executable, "-m", "cloud_service.sessions.player", "--", robot_id),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             cwd=ROOT,

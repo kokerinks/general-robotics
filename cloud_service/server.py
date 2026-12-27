@@ -16,7 +16,12 @@ from dotenv import load_dotenv
 
 from cloud_service.credentials import DEFAULT_PATH, Credentials
 from cloud_service.robot_registry import ReplacedError, RobotRegistry
-from cloud_service.session_registry import ROBOTS, USERS, SessionError, SessionRegistry
+from cloud_service.sessions.session_registry import (
+    ROBOTS,
+    USERS,
+    SessionError,
+    SessionRegistry,
+)
 from cloud_service.settings import read_safe_distance, read_timings
 from common.timings import Timings
 

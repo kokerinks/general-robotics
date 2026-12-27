@@ -1,6 +1,6 @@
 import pytest
 
-from cloud_service.session_checks import SessionChecks
+from cloud_service.sessions.session_checks import SessionChecks
 from common.expected_topics import find_peers_heard_from
 
 

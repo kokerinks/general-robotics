@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 from helpers import Cloud, stop, until
 
-from cloud_service import session_registry, user_session
+from cloud_service.sessions import session_registry, user_session
 from robot import client as robot_client
 from user.client import StartError
 
@@ -181,7 +181,7 @@ def test_session_ends_when_the_player_crashes(run_cloud):
 
 
 def test_player_that_does_not_stop_is_killed(run_cloud, monkeypatch):
-    monkeypatch.setattr("cloud_service.player_launcher.STOP_TIMEOUT", 0.3)
+    monkeypatch.setattr("cloud_service.sessions.player_launcher.STOP_TIMEOUT", 0.3)
 
     async def check(cloud: Cloud) -> None:
         await cloud.start_robot("r1")
@@ -200,7 +200,7 @@ def test_player_that_dies_at_startup_is_reported(run_cloud, monkeypatch):
         await cloud.start_robot("r1")
         with monkeypatch.context() as patch:
             # "true" ignores its arguments and exits without printing an address.
-            patch.setattr("cloud_service.player_launcher.sys.executable", TRUE)
+            patch.setattr("cloud_service.sessions.player_launcher.sys.executable", TRUE)
             with pytest.raises(StartError, match="the session could not be set up"):
                 await cloud.connect(cloud.alice, "r1")
         await until(lambda: not cloud.server.sessions._sessions)
@@ -229,7 +229,7 @@ def test_slow_setup_is_given_up(run_cloud, monkeypatch):
 @pytest.fixture
 def short_silence(monkeypatch, timings):
     timings.update(session_timeout=0.6, status_interval=0.05, sensor_interval=0.05)
-    monkeypatch.setattr("cloud_service.player_launcher.STOP_TIMEOUT", 0.3)
+    monkeypatch.setattr("cloud_service.sessions.player_launcher.STOP_TIMEOUT", 0.3)
 
 
 @pytest.mark.parametrize(

@@ -9,8 +9,8 @@ from typing import Any
 
 import socketio
 
-from cloud_service.player_launcher import PlayerLauncher
-from cloud_service.session_checks import SessionChecks
+from cloud_service.sessions.player_launcher import PlayerLauncher
+from cloud_service.sessions.session_checks import SessionChecks
 from common.timings import Timings
 
 CHECK_INTERVAL = 1.0  # seconds

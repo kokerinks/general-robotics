@@ -4,8 +4,8 @@ import logging
 import pytest
 from helpers import Cloud, stop, until
 
-from cloud_service import user_session
-from cloud_service.session_registry import SessionError
+from cloud_service.sessions import user_session
+from cloud_service.sessions.session_registry import SessionError
 from robot import client as robot_client
 from user.client import StartError
 
